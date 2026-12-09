@@ -14,37 +14,79 @@
       <div><h1>Filament Monitor</h1><p class="subtitle">Your filament box, on record. Local storage. No cloud.</p></div>
       <button id="refresh" type="button">Refresh readings</button>
     </header>
-    <aside class="hardware-notice" aria-label="Hardware verification">
-      <strong>USB acquisition not verified</strong>
-      <p>Label identified as FreeTec NC7004-675. USB protocol, firmware and Wi-Fi capability are not verified. This dashboard does not connect to or configure a device.</p>
-    </aside>
-    <section class="instrument" aria-labelledby="recording-title">
-      <div class="instrument-header">
-        <div><h2 id="recording-title">Latest recorded</h2><p id="recorded-at">No timestamp available</p></div>
-        <p id="connection" role="status" aria-live="polite">Loading local records…</p>
+    <section class="instrument usb-instrument" aria-labelledby="usb-title">
+      <header class="usb-header">
+        <p class="eyebrow">Saved USB capture · Not live</p>
+        <h2 id="usb-title">USB stored readings</h2>
+        <p id="usb-status" class="usb-status" role="status">Loading the saved USB capture…</p>
+      </header>
+      <div class="usb-body">
+        <dl class="usb-meta">
+          <div><dt>Source</dt><dd>FreeTec USB stored records</dd></div>
+          <div><dt>USB read at</dt><dd><span id="usb-no-time">—</span><time id="usb-observed-at" hidden></time></dd></div>
+          <div><dt>Sample recorded time</dt><dd>Unknown</dd></div>
+        </dl>
+        <p class="usb-context">The read time is when the PC captured the data, not when the samples were measured. Their age is unknown.</p>
+        <div id="usb-snapshot" class="usb-results" hidden>
+          <p id="usb-scope" class="usb-scope"></p>
+          <p id="usb-comparison" class="usb-context"></p>
+          <p id="usb-provenance" class="usb-context"></p>
+          <div id="usb-metrics" class="usb-metrics" hidden>
+            <section aria-labelledby="usb-temperature-title">
+              <h3 id="usb-temperature-title">Temperature <span>°C</span></h3>
+              <dl class="summary"><div><dt>Minimum</dt><dd id="usb-temperature-min">—</dd></div><div><dt>Mean</dt><dd id="usb-temperature-mean">—</dd></div><div><dt>Maximum</dt><dd id="usb-temperature-max">—</dd></div></dl>
+            </section>
+            <section aria-labelledby="usb-humidity-title">
+              <h3 id="usb-humidity-title">Relative humidity <span>% RH</span></h3>
+              <dl class="summary"><div><dt>Minimum</dt><dd id="usb-humidity-min">—</dd></div><div><dt>Mean</dt><dd id="usb-humidity-mean">—</dd></div><div><dt>Maximum</dt><dd id="usb-humidity-max">—</dd></div></dl>
+            </section>
+          </div>
+          <details id="usb-records" class="usb-records" hidden>
+            <summary>Stored sample details</summary>
+            <p class="usb-context">Sorted by storage address, not by recorded time. This order does not establish an active logging session’s chronology.</p>
+            <table class="usb-table">
+              <caption class="sr-only">USB stored samples ordered by storage address; recorded times unknown</caption>
+              <thead><tr><th scope="col">Storage address</th><th scope="col">Temp. (°C)</th><th scope="col">Humidity (% RH)</th></tr></thead>
+              <tbody id="usb-readings"></tbody>
+            </table>
+          </details>
+        </div>
       </div>
-      <div id="data-notice" class="data-notice" hidden></div>
-      <div class="channels">
-        <section class="channel" aria-labelledby="temperature-title">
-          <h3 id="temperature-title">Temperature</h3>
-          <p class="readout"><span id="temperature">—</span><span class="unit">°C</span></p>
-          <div class="plot" id="temperature-chart"><p class="empty">No temperature history yet.</p></div>
-          <dl class="summary"><div><dt>Minimum</dt><dd id="temperature-min">—</dd></div><div><dt>Mean</dt><dd id="temperature-mean">—</dd></div><div><dt>Maximum</dt><dd id="temperature-max">—</dd></div></dl>
-        </section>
-        <section class="channel humidity" aria-labelledby="humidity-title">
-          <h3 id="humidity-title">Relative humidity</h3>
-          <p class="readout"><span id="humidity">—</span><span class="unit">% RH</span></p>
-          <div class="plot" id="humidity-chart"><p class="empty">No humidity history yet.</p></div>
-          <dl class="summary"><div><dt>Minimum</dt><dd id="humidity-min">—</dd></div><div><dt>Mean</dt><dd id="humidity-mean">—</dd></div><div><dt>Maximum</dt><dd id="humidity-max">—</dd></div></dl>
-        </section>
+      <footer class="usb-footer">Read-only capture was verified on the tested FreeTec NC7004-675. This page loads saved data; it does not connect to or configure the device. Firmware and Wi-Fi remain unverified.</footer>
+    </section>
+    <section class="archive" aria-labelledby="archive-title">
+      <div class="archive-heading">
+        <h2 id="archive-title">Live CSV archive</h2>
+        <p>Separate timestamped dataset. USB stored readings are not included here or in the CSV export.</p>
       </div>
-      <div class="instrument-footer"><p id="coverage">Live records only. No generated measurements.</p><p id="source">Source: unavailable</p></div>
+      <section class="instrument archive-instrument" aria-labelledby="recording-title">
+        <div class="instrument-header">
+          <div><h3 id="recording-title">Latest timestamped reading</h3><p id="recorded-at">No timestamp available</p></div>
+          <p id="connection" role="status" aria-live="polite">Loading local records…</p>
+        </div>
+        <div id="data-notice" class="data-notice" hidden></div>
+        <div class="channels">
+          <section class="channel" aria-labelledby="temperature-title">
+            <h4 id="temperature-title">Temperature</h4>
+            <p class="readout"><span id="temperature">—</span><span class="unit">°C</span></p>
+            <div class="plot" id="temperature-chart"><p class="empty">No temperature history yet.</p></div>
+            <dl class="summary"><div><dt>Minimum</dt><dd id="temperature-min">—</dd></div><div><dt>Mean</dt><dd id="temperature-mean">—</dd></div><div><dt>Maximum</dt><dd id="temperature-max">—</dd></div></dl>
+          </section>
+          <section class="channel humidity" aria-labelledby="humidity-title">
+            <h4 id="humidity-title">Relative humidity</h4>
+            <p class="readout"><span id="humidity">—</span><span class="unit">% RH</span></p>
+            <div class="plot" id="humidity-chart"><p class="empty">No humidity history yet.</p></div>
+            <dl class="summary"><div><dt>Minimum</dt><dd id="humidity-min">—</dd></div><div><dt>Mean</dt><dd id="humidity-mean">—</dd></div><div><dt>Maximum</dt><dd id="humidity-max">—</dd></div></dl>
+          </section>
+        </div>
+        <div class="instrument-footer"><p id="coverage">Live records only. No generated measurements.</p><p id="source">Source: unavailable</p></div>
+      </section>
+      <section class="ledger" aria-labelledby="history-title">
+        <div class="section-header"><div><h3 id="history-title">Recent readings</h3><p>Latest 10 stored live records. Times are shown in your browser’s time zone.</p></div><a id="export" class="button" href="/api/export.csv?kind=live" download="filament-readings.csv">Export live CSV</a></div>
+        <div class="table-scroll" tabindex="0" role="region" aria-label="Recent live readings"><table><caption class="sr-only">Recent stored live measurements, newest first</caption><thead><tr><th scope="col">Recorded at</th><th scope="col">Temperature</th><th scope="col">Humidity</th><th scope="col">Source</th></tr></thead><tbody id="readings"><tr><td colspan="4" class="table-empty">No timestamped live readings are stored in the separate CSV archive.</td></tr></tbody></table></div>
+      </section>
     </section>
-    <section class="ledger" aria-labelledby="history-title">
-      <div class="section-header"><div><h2 id="history-title">Recent readings</h2><p>Latest 10 stored live records. Times are shown in your browser’s time zone.</p></div><a id="export" class="button" href="/api/export.csv?kind=live" download="filament-readings.csv">Export live CSV</a></div>
-      <div class="table-scroll" tabindex="0" role="region" aria-label="Recent live readings"><table><caption class="sr-only">Recent stored live measurements, newest first</caption><thead><tr><th scope="col">Recorded at</th><th scope="col">Temperature</th><th scope="col">Humidity</th><th scope="col">Source</th></tr></thead><tbody id="readings"><tr><td colspan="4" class="table-empty">No live readings stored. USB acquisition must be verified before connecting a sensor.</td></tr></tbody></table></div>
-    </section>
-    <footer class="page-footer"><p>Local-only foundation · Live dataset</p><p>Refreshes every 30 seconds while this page is visible. No device setup or Wi-Fi credentials are collected.</p></footer>
+    <footer class="page-footer"><p>Local-only · USB capture and CSV archive</p><p>Refreshes every 30 seconds while this page is visible. No device setup or Wi-Fi credentials are collected.</p></footer>
     <noscript><p class="hardware-notice">JavaScript is required to load stored readings. No measurements are displayed without it.</p></noscript>
   </main>
 </body>

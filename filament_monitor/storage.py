@@ -1,13 +1,71 @@
 """Validated, explicitly classified measurements stored in local SQLite."""
 import csv
+import hashlib
+import json
 import math
 import sqlite3
 from contextlib import closing
 from datetime import datetime, timedelta
 from pathlib import Path
+from statistics import mean
 from typing import TextIO
 
+from .freetec import inspect_latest_snapshot
+
 FIELDS = ("timestamp", "temperature_c", "humidity_pct", "source", "kind")
+USB_SNAPSHOT_PROVENANCES = ("operator_imported_capture", "native_usb_capture")
+_SNAPSHOT_QUERY = "SELECT observed_at,sha256,provenance,snapshot_json FROM usb_snapshots"
+
+
+def canonical_observed_at(value: str) -> str:
+    """Normalize an explicitly UTC host capture time, not a sensor sample time."""
+    if not isinstance(value, str) or "T" not in value or not value.endswith(("Z", "+00:00")):
+        raise ValueError("observed-at must be an ISO 8601 UTC datetime (Z or +00:00)")
+    try:
+        observed_at = datetime.fromisoformat(value)
+    except ValueError as exc:
+        raise ValueError("observed-at must be an ISO 8601 UTC datetime (Z or +00:00)") from exc
+    # Do not let fromisoformat's broader offset syntax weaken validation.
+    if observed_at.utcoffset() != timedelta(0):
+        raise ValueError("observed-at must include UTC timezone")
+    return observed_at.isoformat(timespec="microseconds")
+
+
+def _snapshot_metrics(records: list[dict]) -> dict:
+    result = {"count": len(records)}
+    for field in ("temperature_c", "humidity_rh"):
+        values = [record[field] for record in records]
+        result[field] = {
+            "min": min(values, default=None),
+            "max": max(values, default=None),
+            "average": mean(values) if values else None,
+        }
+    return result
+
+
+def _snapshot_response(row: sqlite3.Row | None, previous_records: list[dict] | None = None) -> dict:
+    snapshot = None
+    if row is not None:
+        document = json.loads(row["snapshot_json"])
+        records = document["records"]
+        snapshot = {
+            **document,
+            "observed_at": row["observed_at"],
+            "sha256": row["sha256"],
+            "provenance": row["provenance"],
+            "transport_verified": row["provenance"] == "native_usb_capture",
+            "stored_records_changed_since_previous_capture": (
+                None if previous_records is None else records != previous_records
+            ),
+            "metrics": _snapshot_metrics(records),
+        }
+    return {
+        "source": "FreeTec USB stored records",
+        "latestpage_only": True,
+        "recorded_at_known": False,
+        "timestamp_basis": "host_capture_time_only",
+        "snapshot": snapshot,
+    }
 
 
 def validate_kind(kind: str) -> str:
@@ -71,6 +129,17 @@ class Store:
                 );
                 CREATE INDEX IF NOT EXISTS readings_kind_timestamp
                 ON readings(kind, timestamp DESC);
+                CREATE TABLE IF NOT EXISTS usb_snapshots (
+                    id INTEGER PRIMARY KEY,
+                    observed_at TEXT NOT NULL,
+                    sha256 TEXT NOT NULL CHECK(length(sha256) = 64),
+                    provenance TEXT NOT NULL CHECK(provenance IN (
+                        'operator_imported_capture', 'native_usb_capture'
+                    )),
+                    snapshot_json TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS usb_snapshots_observed_at
+                ON usb_snapshots(observed_at DESC, id DESC);
             """)
 
     def connect(self):
@@ -84,6 +153,57 @@ class Store:
             connection.execute(
                 "INSERT INTO readings(timestamp,temperature_c,humidity_pct,source,kind)"
                 " VALUES (?,?,?,?,?)", row)
+
+    def add_usb_snapshot(self, payload: bytes, *, observed_at: str, provenance: str) -> int:
+        """Decode and store only allowlisted fields of one latest-page capture."""
+        observed_at = canonical_observed_at(observed_at)
+        if provenance not in USB_SNAPSHOT_PROVENANCES:
+            raise ValueError("invalid USB snapshot provenance")
+        decoded = inspect_latest_snapshot(payload)
+        records = [
+            {
+                "address": record.address,
+                "temperature_c": record.temperature_c,
+                "humidity_rh": record.humidity_pct,
+                "interval_seconds": record.interval_minutes * 60,
+                "recorded_at": None,
+            }
+            for record in decoded.records
+        ]
+        document = {
+            "page": decoded.config.active_page,
+            "configuration": {"interval_seconds": decoded.config.interval_minutes * 60},
+            "records": records,
+        }
+        with closing(self.connect()) as connection, connection:
+            connection.execute(
+                "INSERT INTO usb_snapshots(observed_at,sha256,provenance,snapshot_json)"
+                " VALUES (?,?,?,?)",
+                (observed_at, hashlib.sha256(payload).hexdigest(), provenance,
+                 json.dumps(document, allow_nan=False, separators=(",", ":"))),
+            )
+        return len(records)
+
+    def usb_snapshot(self) -> dict:
+        """Return the latest capture and its own metrics, never aggregate repeated pages."""
+        with closing(self.connect()) as connection:
+            rows = connection.execute(
+                _SNAPSHOT_QUERY + " ORDER BY observed_at DESC,id DESC LIMIT 2",
+            ).fetchall()
+        previous_records = json.loads(rows[1]["snapshot_json"])["records"] if len(rows) == 2 else None
+        return _snapshot_response(rows[0] if rows else None, previous_records)
+
+    def export_usb_snapshots(self, stream: TextIO) -> int:
+        """Export sanitized capture envelopes, earliest host observation first."""
+        previous_records = None
+        count = 0
+        with closing(self.connect()) as connection:
+            for row in connection.execute(_SNAPSHOT_QUERY + " ORDER BY observed_at,id"):
+                envelope = _snapshot_response(row, previous_records)
+                previous_records = envelope["snapshot"]["records"]
+                stream.write(json.dumps(envelope, allow_nan=False, separators=(",", ":")) + "\n")
+                count += 1
+        return count
 
     def readings(self, *, kind="live", limit=500):
         validate_kind(kind)

@@ -12,8 +12,8 @@ Existing export -> offline normalization -> validated CLI import
                                              |
                                   static responsive dashboard
 
-Physical USB logger -- no verified adapter yet --X
-Phone network access -- loopback-only service --X
+Original FreeTec -> opt-in bounded collector -> separate USB snapshot table
+Phone -> temporary USB/PC bridge -> loopback service (tested); wireless not configured
 ```
 
 The backend uses Python's standard library and SQLite; the frontend uses browser-native HTML/CSS/JavaScript with no remote assets. Static files are served from the checkout, not a separately maintained build copy. The Windows launcher invokes the same CLI and database convention.
@@ -39,3 +39,11 @@ The exact USB/photo association, original-software revision match and bounded me
 ## Repository maintenance
 
 Tests run without hardware access. Keep code, schema examples and documentation in one reviewed change. Changes to static UI sources are served directly without manual export/copy steps. Real databases, exports, binary dumps and credentials stay outside Git. See [verification](verification.md) for what was actually checked and [roadmap](roadmap.md) for what remains.
+
+## Dedicated USB captures
+
+The explicitly invoked collector calls the bounded probe, validates the selected page, and stores an allowlisted document in a separate `usb_snapshots` table. Original sample times remain unknown; host capture time is separate. Offline imports and actual native transport reads retain distinct provenance.
+
+The dashboard polls USB and CSV endpoints independently. A USB endpoint failure does not invalidate the archive, or vice versa. USB metrics describe one selected-page population; history export retains captures without treating overlapping polls as independent samples. The HTTP server never starts collection.
+
+Only the opt-in CLI/combined launcher owns a transport. Process stop/restart is not a sensor reset. No autostart or networking changes are part of deployment.

@@ -48,3 +48,11 @@ The device was physically correlated by USB-only unplug/replug. An independent o
 One actual 32-byte configuration read succeeded, followed by two successful 352-byte selected-page captures. The stored sequence preserved the preceding records and grew between captures, demonstrating ongoing logging without setting the clock, changing configuration, clearing data or reflashing. These were actual device bytes, not a simulator. Original measurement timestamps were unavailable and were not replaced with host capture times or imported into the live CSV dataset.
 
 Private capture bytes and personal measurement values are deliberately absent from this repository. Only the implementation, synthetic tests and verification outcome are published. The initial no-USB result above is historical, not the current acquisition capability. See [protocol details](usb-read-protocol.md).
+
+## Combined deployment and mobile check (same day)
+
+The completed integration passed **67 Python tests** and the Windows parser/release-check suite. Real offline capture import kept USB records separate from zero live/demo CSV rows; original sample times stayed null. Actual native one-shot/watch collection, repeated host observations and persistent sanitized JSONL export were checked. The combined launcher and ownership-checked stop helper were exercised, including port release and restart without deleting data.
+
+The dashboard was read on an authorized Galaxy S20 FE over a temporary USB/PC loopback bridge. It displayed actual captured statistics, unknown sample recorded time and an empty separate CSV archive. The phone disconnected before additional physical portrait/refresh checks; physical-phone verification is **landscape only**. Headless checks at 320/375/768/1280 px covered narrow layouts, errors/recovery, keyboard operation and reflow. No physical portrait or wireless pass is claimed.
+
+ADB mappings were gone after disconnect. Chrome first-run setup was completed signed out using installed Chrome and Google defaults; no account or extra browser was installed. No orientation write ran; no network/admin/accessibility setting changed. Published screenshots use empty isolated databases; actual personal measurements were not copied into Git.

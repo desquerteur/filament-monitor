@@ -70,7 +70,7 @@ Device label/model knowledge is distinct from verified acquisition. `identity: "
 
 ## Dashboard behavior
 
-The dashboard requests only live readings. Latest stored temperature/humidity, paired charts of the latest 50 rows, recent 10-row table, all-live min/mean/max and CSV export are available. It refreshes every 30 seconds while visible, uses a 10-second request timeout, and flags readings older than five minutes. A retained snapshot after a failed refresh is not fresh live data. There is no data generation, import UI, Wi-Fi credentials form or demo mode in the dashboard.
+The separate CSV archive panel requests only live readings; the dedicated USB panel uses its own snapshot endpoint. Latest stored temperature/humidity, paired charts of the latest 50 rows, recent 10-row table, all-live min/mean/max and CSV export are available. It refreshes every 30 seconds while visible, uses a 10-second request timeout, and flags readings older than five minutes. A retained snapshot after a failed refresh is not fresh live data. There is no data generation, import UI, Wi-Fi credentials form or demo mode in the dashboard.
 
 ## Troubleshooting
 
@@ -97,3 +97,41 @@ py -3 -m filament_monitor.usb_probe --confirm-read-config --latest-page --output
 Choose a new filename each time: captures refuse overwrite and stay under ignored `ops/`. The default capture is configuration-only (32 bytes). Selected-page mode captures 352 bytes including private configuration and one data page, not the complete history or firmware. Console output contains only length and checksum, never the name/serial fields.
 
 A failure aborts without fallback or immediate retry; inspect the cause rather than changing drivers. A successful read does not prove sample freshness or original timestamps. Do not feed a raw capture directly to CSV import, assign host acquisition time as its sample time, or label unknown-age data as a current reading.
+
+## Actual USB collector and separate snapshot archive
+
+`capture-usb` explicitly opens the matched original FreeTec through the bounded read path. It reads a configuration/anchor/selected-page bundle; it does not change logging settings.
+
+```powershell
+py -3 -m filament_monitor capture-usb
+py -3 -m filament_monitor capture-usb --watch --interval 60
+py -3 -m filament_monitor export-usb-snapshots C:\path\usb-history.jsonl
+py -3 -m filament_monitor import-usb-snapshot C:\path\saved.bin --observed-at 2026-12-09T14:00:00Z
+```
+
+The last timestamp is a **synthetic command example**, not a measurement. Offline import requires the actual host capture time and never opens USB; its provenance remains operator-imported rather than a newly verified transport read.
+
+Watch mode stays foreground until Ctrl+C. Its interval is an integer 60–86,400 seconds, after each completed attempt; `--interval` requires `--watch`. Failed attempts use safe messages and wait until the next interval—no immediate retry, reset or driver fallback. Successful raw transport captures remain in ignored `ops/captures/`, including diagnostic bytes if decoding fails. Invalid bytes do not replace the last valid snapshot.
+
+The dedicated `usb_snapshots` table preserves sanitized capture history outside the live/demo CSV table. It stores host observation time and an allowlisted record set, not raw configuration/name/serial. Each record has `recorded_at: null`. Current-page count/min/mean/max cover that capture alone; repeated polls are not combined into a fictitious larger sample population.
+
+JSONL exports one sanitized API-style envelope per capture, oldest host observation first, and refuses an existing destination. No raw fields or firmware bytes are exported. Preserve SQLite separately as described in [recovery](security-recovery.md). Raw-capture retention is manual; nothing silently erases captures.
+
+### Snapshot HTTP endpoint
+
+`GET /api/usb-snapshot` is read-only and accepts no query parameters. Its envelope contains:
+
+- `source: "FreeTec USB stored records"`, `latestpage_only: true`, `recorded_at_known: false`, `timestamp_basis: "host_capture_time_only"`.
+- `snapshot: null` when absent; otherwise host `observed_at`, hash, provenance, transport-verification-at-capture flag, selected page, configured interval, whether records changed, sanitized records and metrics.
+- Records: `address`, `temperature_c`, `humidity_rh` (0–100 **percent RH**), `interval_seconds`, `recorded_at: null`.
+- Metrics: `count` and per-channel `min/max/average`, over only that selected page.
+
+A prior successful capture does not prove that USB remains connected. The UI distinguishes USB-read time, unknown sample times, stale saved data and API failure. Address order does not establish current-session chronology. USB data is excluded from `/api/readings`, CSV export and live/demo statistics.
+
+### Combined Windows helper
+
+`Start-Monitor.ps1 -CollectUsb [-IntervalSeconds 60]` requires PowerShell 7 and starts one opt-in collector with the read-only server. The default helper does not open USB. Foreground Ctrl+C cleans up its own collector tree. `Stop-Monitor.ps1` handles only the tracked background instance, validating PID start time and project command; it never terminates an arbitrary port owner or deletes measurements.
+
+### Phone bridge boundary
+
+The real Android test used a temporary ADB USB reverse mapping from phone port 8766 to this PC's loopback port 8766. It disappeared on disconnect; no forwards remained. No sensor radio, LAN service, router exposure or Tailscale configuration was used. This proves a wired phone/PC bridge, not wireless standalone access.

@@ -2,6 +2,7 @@
 import io
 import json
 import mimetypes
+import sqlite3
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
@@ -65,12 +66,15 @@ def make_server(store: Store, *, host="127.0.0.1", port=8766, web_root=None):
                 self.json(400, {"error": str(exc)})
             except OSError:
                 self.json(500, {"error": "local file unavailable"})
+            except sqlite3.Error:
+                self.json(500, {"error": "local database unavailable"})
 
         def api(self, path, query):
             allowed = {
                 "/api/status": set(),
                 "/api/readings": {"kind", "limit"},
                 "/api/stats": {"kind"},
+                "/api/usb-snapshot": set(),
                 "/api/export.csv": {"kind", "limit"},
             }
             if path not in allowed:
@@ -94,6 +98,8 @@ def make_server(store: Store, *, host="127.0.0.1", port=8766, web_root=None):
                 self.json(200, {"kind": kind, "readings": store.readings(kind=kind, limit=limit)})
             elif path == "/api/stats":
                 self.json(200, store.stats(kind=kind))
+            elif path == "/api/usb-snapshot":
+                self.json(200, store.usb_snapshot())
             else:
                 stream = io.StringIO(newline="")
                 store.export_csv(stream, kind=kind, limit=limit if "limit" in params else None)

@@ -1,93 +1,105 @@
 # Filament Monitor
 
-**Local temperature and humidity statistics for a filament box — without guessing the hardware.**
+**Verified USB temperature/humidity capture for a filament box, with local statistics and a responsive dashboard.**
 
-A Python/SQLite foundation with a responsive browser dashboard, explicit live/demo data separation, CSV import/export and Windows helpers. No runtime third-party packages, cloud account or paid service is required. The dashboard reads stored measurements; it does not silently open USB. Separate, explicitly invoked original-FreeTec probes have been tested on the actual device.
+The tested original **FreeTec NC7004-675** is USB HID **1941:8021 / REV 0100**. Its original software and an independent reader agree on the bounded read protocol. Actual captures succeeded and logging advanced without resets, clock/configuration changes, driver replacement or flashing.
 
-## What works, what does not
+## Available and unsupported
 
-| Available | Not implemented / blocked |
+| Available | Not established / not implemented |
 |---|---|
-| Validated UTC CSV import and persistent SQLite storage | Automatic timestamped sensor collection: not yet integrated |
-| Latest readings, temperature/humidity charts and min/mean/max | Phone access over LAN: server intentionally loopback-only |
-| CSV export and offline vendor-export normalization | Wi-Fi setup: radio capability unverified |
-| Mobile-friendly, dependency-free dashboard | Firmware backup, flashing or recovery: prerequisites unknown |
-| Read-only Windows inventory and GitHub release checker | Automatic software/firmware installation |
+| Explicit bounded Windows USB reads and foreground collector | Native Wi-Fi or Wi-Fi provisioning |
+| Persistent SQLite capture history and selected-page statistics | Original timestamps for the captured samples |
+| Responsive dashboard, verified on a real Android phone over USB/PC bridge | Wireless phone access |
+| Sanitized JSONL capture-history export | Firmware backup, flashing, image or recovery |
+| Separate UTC CSV archive and vendor-file normalization | Automatic software/firmware installer |
+| Windows start/stop helpers and GitHub release checker | Paid CI, cloud dependency or autostart |
 
-The photographed product is **FreeTec NC7004-675 (3 V CR2032)**. A controlled USB unplug/replug on 9 December 2026 correlated it with **1941:8021 / REV 0100**. Its acquisition protocol is not yet verified; the open-source V2 reader targets a different ID. Do not install guessed drivers, reset, flash, or run weather-station test tools. See [hardware evidence](docs/hardware.md).
+**USB-read time is not measurement time.** USB history stays separate from the timestamped live/demo CSV datasets. Statistics cover the selected storage page, not the complete logger history; overlapping captures are not pooled into misleading averages.
 
-## See it
+## Start on Windows
 
-Dated verification captures (9 December 2026) with an empty isolated database; no fabricated live measurements:
+Python **3.11+** and a modern browser are required. No runtime third-party packages are needed.
 
-<p>
-  <img src="docs/assets/dashboard-desktop.png" alt="Desktop dashboard with no live readings" width="72%">
-  <img src="docs/assets/dashboard-mobile.png" alt="Mobile dashboard with no live readings" width="24%">
-</p>
-
-## Start locally on Windows
-
-Prerequisites: Python 3.11+ and a modern browser. Windows validation used Python 3.13.17. Run from this checkout:
+Read-only dashboard, without opening USB:
 
 ```powershell
 py -3 -m filament_monitor serve
 ```
 
-Open **http://127.0.0.1:8766** on this PC. Stop with **Ctrl+C**. The first run creates a database outside the repository. Empty charts are correct until genuine measurements are imported. Port 8765 may belong to another application; do not stop unrelated services.
-
-Alternative Windows launcher:
+Open **http://127.0.0.1:8766** on this PC. Collect in a second terminal:
 
 ```powershell
-.\tools\windows\Start-Monitor.ps1
+py -3 -m filament_monitor capture-usb --watch --interval 60
 ```
 
-No install, firewall change, autostart, USB access or network exposure is performed. A phone cannot reach this PC's loopback address; mobile layout support is not yet a phone network deployment.
-
-## Bring measurements in
-
-Already-normalized CSV:
+Or combine both with PowerShell 7:
 
 ```powershell
+pwsh -NoProfile -File tools/windows/Start-Monitor.ps1 -CollectUsb
+```
+
+Ctrl+C stops the foreground session and its owned collector. Without `-CollectUsb`, the helper does not acquire data. Stop the agent-started background instance safely:
+
+```powershell
+pwsh -NoProfile -File tools/windows/Stop-Monitor.ps1
+```
+
+The service is **loopback-only**. No firewall/router exposure, Tailscale/hosts modification or autostart is required. Choose another free port rather than stopping unrelated services.
+
+## History and exports
+
+Database: `%LOCALAPPDATA%/FilamentMonitor/readings.sqlite3`, outside Git. Private raw captures: ignored `ops/captures/`. Sanitized history remains in SQLite.
+
+```powershell
+py -3 -m filament_monitor capture-usb
+py -3 -m filament_monitor export-usb-snapshots C:\path\usb-history.jsonl
 py -3 -m filament_monitor import C:\path\measurements.csv --kind live
 py -3 -m filament_monitor export C:\path\live-backup.csv --kind live
 ```
 
-For an existing FreeTec/DataLogger table export, normalize offline first:
+JSONL exports all sanitized USB captures, oldest host observation first, leaving sample times null. CSV exports only its selected live/demo archive. Existing outputs are never overwritten. Synthetic/public examples must stay demo.
+
+Existing UTF-16 DataLogger table exports can be normalized offline:
 
 ```powershell
-py -3 tools/normalize_vendor_csv.py C:\path\vendor-export.csv C:\path\normalized.csv --timezone Europe/Berlin --kind live
-py -3 -m filament_monitor import C:\path\normalized.csv --kind live
+py -3 tools/normalize_vendor_csv.py INPUT.csv OUTPUT.csv --timezone Europe/Berlin --kind live
 ```
 
-Use the timezone the logger actually recorded, not a guess. Synthetic/public test data must use `--kind demo`; demo rows never become live dashboard readings. Preserve the original file. Vendor export compatibility and DST handling are described in [usage](docs/usage.md). This workflow does not install or run the vendor application.
+Supply the actual recording timezone, not a guess. See [usage](docs/usage.md).
+
+## Mobile access and preview
+
+A real **Galaxy S20 FE** displayed actual statistics through a temporary USB-to-PC-loopback mapping. This is a **PC bridge**, not Wi-Fi in the sensor. Wireless access has not been configured or verified. The phone's own loopback address does not reach this PC without a bridge.
+
+Dated verification captures (9 December 2026), with empty databases and no fabricated measurements:
+
+<p>
+  <img src="docs/assets/dashboard-desktop.png" alt="Desktop dashboard without saved data" width="72%">
+  <img src="docs/assets/dashboard-mobile.png" alt="Mobile dashboard separating USB captures and CSV archive" width="24%">
+</p>
+
+These are historical verification evidence, not a live mirror. The actual UI is served directly from source; there is no separately copied frontend build.
 
 ## Documentation
 
-- [Usage: CLI, CSV, API and troubleshooting](docs/usage.md)
-- [Architecture and data boundaries](docs/architecture.md)
-- [Hardware identification and protocol research](docs/hardware.md)
-- [Verified bounded USB-read protocol and safety limits](docs/usb-read-protocol.md)
+- [Usage, collection, CSV/JSONL, API and troubleshooting](docs/usage.md)
+- [Architecture](docs/architecture.md)
+- [Hardware evidence](docs/hardware.md)
+- [Bounded USB protocol and excluded operations](docs/usb-read-protocol.md)
 - [Security, backups and recovery](docs/security-recovery.md)
-- [Verification record](docs/verification.md)
-- [Roadmap and hardware gates](docs/roadmap.md)
-- [UI design specification](style.md)
+- [Verification](docs/verification.md)
+- [Roadmap](docs/roadmap.md)
+- [Design system](style.md)
 
-## Windows helpers
-
-```powershell
-.\tools\windows\Get-DeviceInventory.ps1
-.\tools\windows\Check-Updates.ps1
-```
-
-Inventory reads PnP metadata, not sensor values. The release checker requires authenticated GitHub CLI access and only reads metadata for the intended repository. It does not download, install, update or flash software. There may be no published release yet.
-
-## Development and verification
+## Development
 
 ```powershell
 py -3 -m unittest discover -s tests -v
 pwsh -NoProfile -File tests/test_windows_tools.ps1
+node --check web/app.js
 ```
 
-The [verification record](docs/verification.md) separates automated checks, browser checks and hardware limitations. The foundation was checked with 21 Python tests, six mocked Windows release cases, a real launcher smoke test, responsive browser checks and a 491-row public vendor sample kept strictly demo. These checks do **not** certify the physical logger or firmware.
+**67 Python tests**, six mocked Windows release cases, responsive browser checks and actual device/phone checks passed. Tests use synthetic fixtures and never open USB. Personal measurements, raw captures, identifiers, credentials and vendor binaries stay outside Git.
 
-Code and documentation are English. Documentation structure takes inspiration from coscar-OS, not its features or platform claims. UI assets are served directly from this checkout, so no separately copied frontend build needs synchronization. Update source/docs together; no paid CI or external publication is required to run tests locally.
+The [release checker](tools/windows/Check-Updates.ps1) reads metadata only; it is not an installer. No compatible firmware image or safe recovery route is established, so destructive updating is intentionally absent. Code/docs are English, with documentation structure inspired by coscar-OS rather than inherited feature claims.

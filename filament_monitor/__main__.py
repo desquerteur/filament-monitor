@@ -1,4 +1,4 @@
-"""Explicit foreground CLI; never opens device transports or changes networking."""
+"""Explicit foreground CLI; only capture-usb opens a device transport."""
 import argparse
 import csv
 import os
@@ -30,6 +30,18 @@ def main(argv=None) -> int:
     exporter = subcommands.add_parser("export", help="Export all rows of one kind to a new CSV")
     exporter.add_argument("output", type=Path)
     exporter.add_argument("--kind", choices=("live", "demo"), required=True)
+    capture = subcommands.add_parser("capture-usb", help="Read one bounded FreeTec USB latest-page snapshot")
+    capture.add_argument("--watch", action="store_true", help="Poll in the foreground until Ctrl+C")
+    capture.add_argument("--interval", type=int, help="Seconds after each watch attempt (60..86400, default 60)")
+    import_snapshot = subcommands.add_parser(
+        "import-usb-snapshot", help="Decode a saved capture offline, without opening USB",
+    )
+    import_snapshot.add_argument("input", type=Path)
+    import_snapshot.add_argument("--observed-at", required=True, help="Original host capture time in ISO 8601 UTC")
+    export_snapshots = subcommands.add_parser(
+        "export-usb-snapshots", help="Export sanitized USB capture history to a new JSONL file",
+    )
+    export_snapshots.add_argument("output", type=Path)
     args = parser.parse_args(argv)
     try:
         if args.command == "import" and args.input.stat().st_size > 20 * 1024 * 1024:
@@ -44,18 +56,34 @@ def main(argv=None) -> int:
             with args.output.open("x", encoding="utf-8", newline="") as stream:
                 store.export_csv(stream, kind=args.kind)
             print(f"Exported {args.kind} readings to {args.output}")
+        elif args.command == "capture-usb":
+            from .device_capture import run_collector
+
+            return run_collector(store, watch=args.watch, interval=args.interval)
+        elif args.command == "import-usb-snapshot":
+            from .device_capture import import_usb_snapshot
+
+            count = import_usb_snapshot(store, args.input, observed_at=args.observed_at)
+            print(f"Imported {count} USB stored records from an offline capture.")
+        elif args.command == "export-usb-snapshots":
+            with args.output.open("x", encoding="utf-8", newline="\n") as stream:
+                count = store.export_usb_snapshots(stream)
+            print(f"Exported {count} sanitized USB snapshots.")
         else:
             if not 1 <= args.port <= 65535:
                 raise ValueError("port must be between 1 and 65535")
             with make_server(store, host=args.host, port=args.port) as server:
                 print(f"Local-only dashboard: http://127.0.0.1:{args.port}", flush=True)
-                print("No sensor acquisition is active. Ctrl+C stops the server.", flush=True)
+                print("The web server does not acquire sensor data. Ctrl+C stops it.", flush=True)
                 server.serve_forever()
         return 0
     except KeyboardInterrupt:
         return 0
     except (OSError, ValueError, UnicodeError, csv.Error, sqlite3.Error) as exc:
-        print(f"Error: {exc}", file=sys.stderr)
+        if args.command == "capture-usb" and isinstance(exc, (OSError, sqlite3.Error)):
+            print("Error: local capture database unavailable.", file=sys.stderr)
+        else:
+            print(f"Error: {exc}", file=sys.stderr)
         return 1
 
 

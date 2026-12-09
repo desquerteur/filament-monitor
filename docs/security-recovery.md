@@ -10,8 +10,8 @@ Localhost is not an authorization boundary against other users/processes on the 
 
 ## Back up and restore local measurements
 
-1. Stop the monitor with **Ctrl+C** before copying its SQLite database. Keep the copy outside the checkout, under the same access protections as the original. Do not copy only the main file while an active writer may have SQLite journal/WAL data.
-2. Export each required dataset with the CLI documented in [usage](usage.md). Preserve these exports independently. HTTP export also returns all selected-kind rows by default; an explicit `limit` makes it partial. Neither CSV export includes both kinds automatically or replaces a full database backup.
+1. Stop both server and collector with **Ctrl+C** in the combined foreground launcher (or the ownership-checked stop helper for its tracked background instance) before copying SQLite. Keep the copy outside the checkout, under the same access protections as the original. Do not copy only the main file while an active writer may have SQLite journal/WAL data.
+2. Export each CSV kind and the separate USB capture history (JSONL) with the CLI documented in [usage](usage.md). Preserve these exports independently. HTTP export also returns all selected-kind rows by default; an explicit `limit` makes it partial. Neither CSV export includes both kinds automatically or replaces a full database backup.
 3. Restore a database copy while the server is stopped. Alternatively, import a normalized CSV into a new database, selecting its correct kind explicitly. Verify counts, earliest/latest timestamps and sample values before replacing your working copy.
 
 A local CSV/database backup does not restore device firmware or erase protection. Never reset a device as a substitute for backing up its data. Hardware prerequisites are in [hardware evidence](hardware.md).

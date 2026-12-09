@@ -26,3 +26,4 @@ build/
 # Local-only hardware inventories and operational captures
 ops/
 *.local.json
+*.jsonl
