@@ -22,3 +22,7 @@ data/
 raw/
 dist/
 build/
+
+# Local-only hardware inventories and operational captures
+ops/
+*.local.json
