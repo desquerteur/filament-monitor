@@ -34,7 +34,7 @@ A responsive phone viewport does not expose a server to a physical phone. Networ
 
 A hardware adapter should produce the same validated measurement contract without changing dashboard code. It must preserve raw provenance, units, clock interpretation, missing-data semantics and reconnect behavior. Device-reported local timestamps need an explicit timezone policy; they cannot safely be treated as UTC by default. Offline vendor CSV normalization provides a useful bridge while this work is blocked.
 
-Before an adapter can be enabled, prove the exact USB/photo association and protocol/revision match, audit initialization and requests for side effects, and test against preserved captures. Do not reuse a weather-station driver merely because a USB ID matches. Firmware work requires the additional electrical/backup/recovery gates in [hardware](hardware.md).
+The exact USB/photo association, original-software revision match and bounded memory-read framing have now been demonstrated. A general adapter still needs audited initialization/request scope, preserved captures and an explicit timestamp/provenance policy. Do not reuse a weather-station driver merely because a USB ID matches. Firmware work requires the additional electrical/backup/recovery gates in [hardware](hardware.md).
 
 ## Repository maintenance
 

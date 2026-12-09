@@ -36,6 +36,15 @@ Independent headless Playwright checks used the actual local backend and isolate
 
 Actual empty-state screenshots: [desktop](assets/dashboard-desktop.png), [mobile](assets/dashboard-mobile.png). No synthetic measurement values are depicted.
 
-## Not verified
+## Original foundation boundary
 
-No USB transport was opened, no device command/reset/driver replacement was attempted, and no firmware was read or written. No live measurements, Wi-Fi provisioning, installable GitHub release or phone-to-PC connection has been demonstrated. See [hardware evidence](hardware.md) and [security/recovery](security-recovery.md).
+The initial foundation checks above opened no USB transport and attempted no device command/reset/driver replacement. No firmware was read or written. No live measurements, Wi-Fi provisioning, installable GitHub release or phone-to-PC connection has been demonstrated. See [hardware evidence](hardware.md) and [security/recovery](security-recovery.md).
+
+
+## Later USB-read validation (same day)
+
+The device was physically correlated by USB-only unplug/replug. An independent original-vendor offline binary audit and pinned Android source audit agreed on the exact profile and bounded read framing. After source/code review, **56 Python tests passed**, including literal nonzero-address framing regressions, worker/profile/output/timeout checks and pure record decoding.
+
+One actual 32-byte configuration read succeeded, followed by two successful 352-byte selected-page captures. The stored sequence preserved the preceding records and grew between captures, demonstrating ongoing logging without setting the clock, changing configuration, clearing data or reflashing. These were actual device bytes, not a simulator. Original measurement timestamps were unavailable and were not replaced with host capture times or imported into the live CSV dataset.
+
+Private capture bytes and personal measurement values are deliberately absent from this repository. Only the implementation, synthetic tests and verification outcome are published. The initial no-USB result above is historical, not the current acquisition capability. See [protocol details](usb-read-protocol.md).

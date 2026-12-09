@@ -82,3 +82,18 @@ The dashboard requests only live readings. Latest stored temperature/humidity, p
 - **Release checker fails/no release:** metadata availability is separate from application operation. It is not an installer or a firmware recovery tool.
 
 For preservation and restoration use [security and recovery](security-recovery.md).
+
+
+## Explicit original-FreeTec USB probes
+
+These Windows-only commands open the physically correlated original `1941:8021:0100` HID device, unlike the read-only web server. Read [the protocol audit and excluded operations](usb-read-protocol.md) first. Close any other logger software. They do not reset, set the clock, change logging configuration or flash firmware.
+
+```powershell
+New-Item -ItemType Directory -Force ops | Out-Null
+py -3 -m filament_monitor.usb_probe --confirm-read-config --output ops/config-check.bin
+py -3 -m filament_monitor.usb_probe --confirm-read-config --latest-page --output ops/selected-page.bin
+```
+
+Choose a new filename each time: captures refuse overwrite and stay under ignored `ops/`. The default capture is configuration-only (32 bytes). Selected-page mode captures 352 bytes including private configuration and one data page, not the complete history or firmware. Console output contains only length and checksum, never the name/serial fields.
+
+A failure aborts without fallback or immediate retry; inspect the cause rather than changing drivers. A successful read does not prove sample freshness or original timestamps. Do not feed a raw capture directly to CSV import, assign host acquisition time as its sample time, or label unknown-age data as a current reading.

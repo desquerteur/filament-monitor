@@ -2,19 +2,19 @@
 
 **Local temperature and humidity statistics for a filament box — without guessing the hardware.**
 
-A Python/SQLite foundation with a responsive browser dashboard, explicit live/demo data separation, CSV import/export and Windows helpers. No runtime third-party packages, cloud account or paid service is required. The dashboard reads stored measurements; it does not yet collect from a USB device.
+A Python/SQLite foundation with a responsive browser dashboard, explicit live/demo data separation, CSV import/export and Windows helpers. No runtime third-party packages, cloud account or paid service is required. The dashboard reads stored measurements; it does not silently open USB. Separate, explicitly invoked original-FreeTec probes have been tested on the actual device.
 
 ## What works, what does not
 
 | Available | Not implemented / blocked |
 |---|---|
-| Validated UTC CSV import and persistent SQLite storage | Automatic sensor acquisition: USB protocol unverified |
+| Validated UTC CSV import and persistent SQLite storage | Automatic timestamped sensor collection: not yet integrated |
 | Latest readings, temperature/humidity charts and min/mean/max | Phone access over LAN: server intentionally loopback-only |
 | CSV export and offline vendor-export normalization | Wi-Fi setup: radio capability unverified |
 | Mobile-friendly, dependency-free dashboard | Firmware backup, flashing or recovery: prerequisites unknown |
 | Read-only Windows inventory and GitHub release checker | Automatic software/firmware installation |
 
-The photographed product is **FreeTec NC7004-675 (3 V CR2032)**. Its association with the observed **1941:8021 HID device is not established**; the open-source V2 reader targets a different ID. Do not install guessed drivers, reset, flash, or run weather-station test tools. See [hardware evidence](docs/hardware.md).
+The photographed product is **FreeTec NC7004-675 (3 V CR2032)**. A controlled USB unplug/replug on 9 December 2026 correlated it with **1941:8021 / REV 0100**. Its acquisition protocol is not yet verified; the open-source V2 reader targets a different ID. Do not install guessed drivers, reset, flash, or run weather-station test tools. See [hardware evidence](docs/hardware.md).
 
 ## See it
 
@@ -66,6 +66,7 @@ Use the timezone the logger actually recorded, not a guess. Synthetic/public tes
 - [Usage: CLI, CSV, API and troubleshooting](docs/usage.md)
 - [Architecture and data boundaries](docs/architecture.md)
 - [Hardware identification and protocol research](docs/hardware.md)
+- [Verified bounded USB-read protocol and safety limits](docs/usb-read-protocol.md)
 - [Security, backups and recovery](docs/security-recovery.md)
 - [Verification record](docs/verification.md)
 - [Roadmap and hardware gates](docs/roadmap.md)

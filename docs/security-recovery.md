@@ -27,3 +27,10 @@ An eventual firmware updater must fail closed if identity, board revision, MCU, 
 Before a supported update: preserve available original firmware/configuration, verify the backup, record the compatibility decision, ensure reliable power and prove the documented recovery route. Never erase first and investigate later. A failed or interrupted update needs a device-specific recovery procedure; none is currently available for the attached unit.
 
 Phone/LAN access also needs its own design: explicit interface binding, access control, private-network policy, transport protection and documented shutdown/recovery. The present loopback restriction is deliberate, not a missing firewall toggle.
+
+
+## Explicit USB capture boundary
+
+The separate bounded probe is an opt-in device I/O path, not an HTTP endpoint. Only audited memory-read requests are permitted; configuration/register/clock/latch writes and resets remain excluded. Exact profile checks, exclusive transport ownership, overlapped I/O deadlines, a bounded worker watchdog and no-overwrite local output limit failure impact. No software check can turn an unknown firmware image into a supported update.
+
+Raw captures include identifying configuration fields and must remain in ignored `ops/`; published diagnostics omit them. Capture retention is local and is not a firmware backup. Keep personal measurement values out of Git even when test results are documented.

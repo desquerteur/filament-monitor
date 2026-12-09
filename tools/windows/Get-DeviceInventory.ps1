@@ -3,7 +3,7 @@
 param()
 $ErrorActionPreference = 'Stop'
 $candidates = @(
-    @{ Vendor = '1941'; Product = '8021'; Evidence = 'Observed HID; photo association unproven' },
+    @{ Vendor = '1941'; Product = '8021'; Evidence = 'Physically correlated to photographed FreeTec on 2026-12-09; protocol unverified' },
     @{ Vendor = '10C4'; Product = '8468'; Evidence = 'Public NC7004 reader candidate; revision association unproven' }
 )
 $result = foreach ($candidate in $candidates) {
@@ -21,7 +21,9 @@ $result = foreach ($candidate in $candidates) {
     observedAtUtc = [DateTime]::UtcNow.ToString('o')
     candidates = @($result)
     modelFromPhoto = 'FreeTec NC7004-675'
-    photoToUsbAssociationVerified = $false
+    photoToUsbAssociationVerified = $true
+    associationEvidenceDate = '2026-12-09'
+    associationScope = 'Historical USB unplug/replug correlation on this project PC, not serial authentication'
     protocolVerified = $false
     firmwareReplacementSupported = $false
     wifiVerified = $false
