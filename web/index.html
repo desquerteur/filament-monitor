@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#17324d">
+  <title>Filament Monitor</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <main>
+    <header class="page-header">
+      <div><h1>Filament Monitor</h1><p class="subtitle">Your filament box, on record. Local storage. No cloud.</p></div>
+      <button id="refresh" type="button">Refresh readings</button>
+    </header>
+    <aside class="hardware-notice" aria-label="Hardware verification">
+      <strong>USB acquisition not verified</strong>
+      <p>Label identified as FreeTec NC7004-675. USB protocol, firmware and Wi-Fi capability are not verified. This dashboard does not connect to or configure a device.</p>
+    </aside>
+    <section class="instrument" aria-labelledby="recording-title">
+      <div class="instrument-header">
+        <div><h2 id="recording-title">Latest recorded</h2><p id="recorded-at">No timestamp available</p></div>
+        <p id="connection" role="status" aria-live="polite">Loading local records…</p>
+      </div>
+      <div id="data-notice" class="data-notice" hidden></div>
+      <div class="channels">
+        <section class="channel" aria-labelledby="temperature-title">
+          <h3 id="temperature-title">Temperature</h3>
+          <p class="readout"><span id="temperature">—</span><span class="unit">°C</span></p>
+          <div class="plot" id="temperature-chart"><p class="empty">No temperature history yet.</p></div>
+          <dl class="summary"><div><dt>Minimum</dt><dd id="temperature-min">—</dd></div><div><dt>Mean</dt><dd id="temperature-mean">—</dd></div><div><dt>Maximum</dt><dd id="temperature-max">—</dd></div></dl>
+        </section>
+        <section class="channel humidity" aria-labelledby="humidity-title">
+          <h3 id="humidity-title">Relative humidity</h3>
+          <p class="readout"><span id="humidity">—</span><span class="unit">% RH</span></p>
+          <div class="plot" id="humidity-chart"><p class="empty">No humidity history yet.</p></div>
+          <dl class="summary"><div><dt>Minimum</dt><dd id="humidity-min">—</dd></div><div><dt>Mean</dt><dd id="humidity-mean">—</dd></div><div><dt>Maximum</dt><dd id="humidity-max">—</dd></div></dl>
+        </section>
+      </div>
+      <div class="instrument-footer"><p id="coverage">Live records only. No generated measurements.</p><p id="source">Source: unavailable</p></div>
+    </section>
+    <section class="ledger" aria-labelledby="history-title">
+      <div class="section-header"><div><h2 id="history-title">Recent readings</h2><p>Latest 10 stored live records. Times are shown in your browser’s time zone.</p></div><a id="export" class="button" href="/api/export.csv?kind=live" download="filament-readings.csv">Export live CSV</a></div>
+      <div class="table-scroll" tabindex="0" role="region" aria-label="Recent live readings"><table><caption class="sr-only">Recent stored live measurements, newest first</caption><thead><tr><th scope="col">Recorded at</th><th scope="col">Temperature</th><th scope="col">Humidity</th><th scope="col">Source</th></tr></thead><tbody id="readings"><tr><td colspan="4" class="table-empty">No live readings stored. USB acquisition must be verified before connecting a sensor.</td></tr></tbody></table></div>
+    </section>
+    <footer class="page-footer"><p>Local-only foundation · Live dataset</p><p>Refreshes every 30 seconds while this page is visible. No device setup or Wi-Fi credentials are collected.</p></footer>
+    <noscript><p class="hardware-notice">JavaScript is required to load stored readings. No measurements are displayed without it.</p></noscript>
+  </main>
+</body>
+</html>
