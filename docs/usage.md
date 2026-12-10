@@ -135,3 +135,28 @@ A prior successful capture does not prove that USB remains connected. The UI dis
 ### Phone bridge boundary
 
 The real Android test used a temporary ADB USB reverse mapping from phone port 8766 to this PC's loopback port 8766. It disappeared on disconnect; no forwards remained. No sensor radio, LAN service, router exposure or Tailscale configuration was used. This proves a wired phone/PC bridge, not wireless standalone access.
+
+
+## Interactive USB observation graphs
+
+The USB panel has two views: selected-page stored records (exact values by record index, original sample times unknown), and confirmed additions first observed by this PC. Hover/tap a graph or use its keyboard-accessible selector for exact values and UTC capture bounds. Multiple records may share a PC capture time.
+
+`GET /api/usb-observations?limit=500` derives additions only from adjacent, actual native captures on the same page with an unchanged stored prefix. It excludes operator imports, initial-page baselines and uncertain page transitions. The displayed previous/first capture window describes PC observations, **not a proven sensor sampling interval**. The first-observed time is the completing capture's PC time; it is never written to the logger. Keep the collector running and the PC clock accurate for a useful future observation timeline. Disconnects, clock jumps, page transitions or missed captures can leave gaps. This is deliberately incomplete rather than fabricated history.
+
+## Retention: device versus application
+
+- **Logger memory:** storage-page rollover was observed while logging continued. This does not prove oldest-record overwrite at full capacity on this exact revision. That behavior remains unverified; no full-memory experiment, erase or clock/configuration write was performed for the demonstration. Do not rely on the PC application to change the logger's retention policy.
+- **PC history:** accepted captures remain in SQLite and JSONL export; collection has no automatic age/count deletion. Overlapping snapshots are preserved, not pooled as independent samples. Application history is distinct from device memory and is limited by PC disk space. Back up the database/exports; a graph's bounded query limit does not delete older captures.
+
+## Optional private Wi-Fi bridge
+
+The wired localhost dashboard remains the primary handoff. A separate opt-in TLS bridge can expose only allowlisted read-only routes on one existing private IPv4 interface. This is **PC Wi-Fi**, not a radio or firmware feature of the FreeTec. PC, USB connection and collector must remain running; phone and PC must share a reachable private network.
+
+For the prepared local pairing:
+
+```powershell
+pwsh -NoProfile -File tools/windows/Start-WifiBridge.ps1
+pwsh -NoProfile -File tools/windows/Stop-WifiBridge.ps1
+```
+
+The helper requires a locally prepared TLS certificate matching the PC address, private key and current-user DPAPI-protected password under ignored `ops/lan/`. It does not silently generate an unauthenticated service, change network category, open firewall/router ports, configure Tailscale or install a CA. Certificate expiry/address changes require renewed pairing. Credentials are in the secrets catalog, never in the repository or URL. With the prepared interface the URL is printed by the helper. A self-signed certificate requires deliberate fingerprint verification before trusting it; do not disable certificate checks globally. An unreachable phone may require a narrowly scoped Private-profile firewall exception; this has not been added automatically. Physical phone-over-Wi-Fi validation is pending phone reconnection. Stop only the bridge to retain the wired monitor.

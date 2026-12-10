@@ -8,6 +8,11 @@
   let hasLiveSnapshot = false;
   let lastUsbSnapshot = null;
   let lastUsbKey = null;
+  const observationLimit = 500;
+  let observations = [];
+  let observationKey = null;
+  let observationSelection = -1;
+  let observationMarks = [];
   const svgNS = 'http://www.w3.org/2000/svg';
   function svgNode(name, attrs = {}, text) {
     const node = document.createElementNS(svgNS, name);
@@ -137,6 +142,113 @@
       if (status.textContent !== message) status.textContent = message;
     }
   }
+  function observationPlot(channel, key, label, unit) {
+    const width = 392, height = 150;
+    const left = 44, right = width - 18, top = 26, bottom = 118;
+    const values = observations.map(record => record[key]);
+    const low = Math.min(...values), high = Math.max(...values);
+    const padding = Math.max((high - low) * 0.1, 0.5);
+    const min = low - padding, max = high + padding;
+    const times = observations.map(record => Date.parse(record.first_observed_at));
+    const first = times[0], last = times[times.length - 1];
+    const x = time => first === last ? (left + right) / 2 : left + (time - first) / (last - first) * (right - left);
+    const y = value => bottom - (value - min) / (max - min) * (bottom - top);
+    const svg = svgNode('svg', { viewBox: `0 0 ${width} ${height}`, role: 'img', 'aria-label': `${label} by PC first-observation time in UTC. Use Inspect a record for exact values and times.` });
+    for (const value of [min, (min + max) / 2, max]) {
+      svg.append(svgNode('line', { x1: left, x2: right, y1: y(value), y2: y(value), class: 'grid' }));
+      svg.append(svgNode('text', { x: left - 6, y: y(value) + 4, 'text-anchor': 'end' }, format(value)));
+    }
+    svg.append(svgNode('text', { x: 8, y: 14 }, unit));
+    const tick = time => new Date(time).toISOString().slice(5, 16).replace('T', ' ');
+    svg.append(svgNode('text', { x: x(first), y: 140, 'text-anchor': first === last ? 'middle' : 'start' }, tick(first)));
+    if (first !== last) svg.append(svgNode('text', { x: right, y: 140, 'text-anchor': 'end' }, tick(last)));
+    const marks = observations.map((record, i) => svgNode('circle', { cx: x(times[i]), cy: y(record[key]), r: 3.5, class: 'point' }));
+    svg.append(...marks);
+    function inspect(event) {
+      const bounds = svg.getBoundingClientRect();
+      const px = (event.clientX - bounds.left) * width / bounds.width;
+      const py = (event.clientY - bounds.top) * height / bounds.height;
+      if (px < left - 10 || px > right + 10 || py < top - 10 || py > bottom + 10) return;
+      // Start on the selected record so identical marks retain the keyboard selection.
+      let nearest = observationSelection >= 0 ? observationSelection : 0;
+      const distance = i => (x(times[i]) - px) ** 2 + (y(values[i]) - py) ** 2;
+      for (let i = 0; i < times.length; i++) if (distance(i) < distance(nearest)) nearest = i;
+      showObservation(nearest);
+    }
+    svg.addEventListener('pointermove', event => { if (event.pointerType === 'mouse') inspect(event); });
+    svg.addEventListener('click', inspect);
+    $(`observation-${channel}-chart`).replaceChildren(svg);
+    return marks;
+  }
+  function showObservation(index) {
+    if (!observations[index] || index === observationSelection) return;
+    for (const marks of observationMarks) {
+      const previous = marks[observationSelection];
+      previous?.classList.remove('selected');
+      previous?.setAttribute('r', 3.5);
+      const current = marks[index];
+      current.classList.add('selected');
+      current.setAttribute('r', 6);
+      current.parentNode.append(current);
+    }
+    observationSelection = index;
+    const record = observations[index];
+    $('usb-observation-pick').value = String(index);
+    $('usb-observation-values').textContent = `${record.temperature_c} °C · ${record.humidity_rh} % RH`;
+    for (const [id, value] of [['first', record.first_observed_at], ['after', record.observed_after], ['before', record.observed_before_or_at]]) {
+      const time = $(`usb-observation-${id}`);
+      time.dateTime = value;
+      time.textContent = value.replace('T', ' ').replace(/(?:Z|\+00:00)$/, '');
+    }
+  }
+  async function refreshObservations(signal) {
+    const status = $('usb-observation-status');
+    let message;
+    try {
+      const payload = await get(`/api/usb-observations?limit=${observationLimit}`, signal);
+      const basis = 'pc_observed_new_record';
+      const utc = value => typeof value === 'string' && /(?:Z|\+00:00)$/.test(value) && Number.isFinite(Date.parse(value));
+      const records = payload?.observations;
+      if (payload?.source !== 'FreeTec observed record additions' || payload.timestamp_basis !== basis
+          || payload.recorded_at_known !== false || payload.incomplete_history !== true
+          || !Array.isArray(records) || records.length > observationLimit
+          || !records.every(r => r && r.timestamp_basis === basis && r.recorded_at === null
+            && Number.isSafeInteger(r.address) && r.address >= 0
+            && number(r.temperature_c) && number(r.humidity_rh) && r.humidity_rh >= 0 && r.humidity_rh <= 100
+            && utc(r.first_observed_at) && utc(r.observed_after) && utc(r.observed_before_or_at)
+            && r.first_observed_at === r.observed_before_or_at && Date.parse(r.observed_after) < Date.parse(r.first_observed_at))) {
+        throw new Error('Invalid USB observations');
+      }
+      const key = JSON.stringify(records);
+      if (key !== observationKey) {
+        const selected = JSON.stringify(observations[observationSelection]);
+        observations = [...records].sort((a, b) => Date.parse(a.first_observed_at) - Date.parse(b.first_observed_at));
+        observationSelection = -1;
+        if (observations.length) {
+          $('usb-observation-pick').replaceChildren(...observations.map((record, i) => new Option(
+            `${i + 1} · ${record.temperature_c} °C · ${record.humidity_rh} % RH · ${record.first_observed_at} · Address ${record.address}`, i)));
+          observationMarks = [
+            observationPlot('temperature', 'temperature_c', 'Temperature', '°C'),
+            observationPlot('humidity', 'humidity_rh', 'Relative humidity', '% RH')
+          ];
+          const index = observations.findIndex(record => JSON.stringify(record) === selected);
+          showObservation(index < 0 ? observations.length - 1 : index);
+        }
+        $('usb-observation-data').hidden = !observations.length;
+        observationKey = key;
+      }
+      status.removeAttribute('data-error');
+      message = records.length
+        ? `${records.length} confirmed ${records.length === 1 ? 'addition' : 'additions'} shown (up to ${observationLimit} most recent).`
+        : 'No confirmed new records to plot yet. Existing stored samples are listed above without guessed timestamps.';
+    } catch {
+      status.dataset.error = 'true';
+      message = observations.length
+        ? 'Could not refresh USB observations. The charts show the last loaded data and may be stale.'
+        : 'Could not load USB observations. Check the local server and try refreshing.';
+    }
+    if (status.textContent !== message) status.textContent = message;
+  }
   async function refreshLive(signal) {
     $('connection').textContent = 'Refreshing the CSV archive…';
     try {
@@ -198,7 +310,7 @@
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 10000);
     try {
-      await Promise.all([refreshUsb(controller.signal), refreshLive(controller.signal)]);
+      await Promise.all([refreshUsb(controller.signal), refreshObservations(controller.signal), refreshLive(controller.signal)]);
     } finally {
       clearTimeout(timeout);
       busy = false;
@@ -206,6 +318,7 @@
     }
   }
   $('refresh').addEventListener('click', refresh);
+  $('usb-observation-pick').addEventListener('change', event => showObservation(Number(event.target.value)));
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
   setInterval(() => { if (!document.hidden) refresh(); }, 30000);
   refresh();

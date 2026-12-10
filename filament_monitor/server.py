@@ -75,6 +75,7 @@ def make_server(store: Store, *, host="127.0.0.1", port=8766, web_root=None):
                 "/api/readings": {"kind", "limit"},
                 "/api/stats": {"kind"},
                 "/api/usb-snapshot": set(),
+                "/api/usb-observations": {"limit"},
                 "/api/export.csv": {"kind", "limit"},
             }
             if path not in allowed:
@@ -83,6 +84,9 @@ def make_server(store: Store, *, host="127.0.0.1", port=8766, web_root=None):
             params = parse_qs(query, keep_blank_values=True, strict_parsing=True)
             if set(params) - allowed[path] or any(len(v) != 1 for v in params.values()):
                 raise ValueError("unknown or repeated query parameter")
+            if path == "/api/usb-observations":
+                self.json(200, store.usb_observations(limit=int(params.get("limit", ["500"])[0])))
+                return
             kind = validate_kind(params.get("kind", ["live"])[0])
             limit = validate_limit(int(params.get("limit", ["500"])[0]))
             if path == "/api/status":

@@ -51,6 +51,35 @@
             </table>
           </details>
         </div>
+        <section class="usb-observations" aria-labelledby="usb-observations-title">
+          <h3 id="usb-observations-title">New records first seen by the PC</h3>
+          <p class="usb-context">These charts use the time the PC first saw each new record in a USB capture, not the device clock or measurement time. Only confirmed additions on the same selected storage page are plotted. The first capture, page changes, and gaps between captures can hide records. This is not a continuous history.</p>
+          <p id="usb-observation-status" class="usb-status" role="status">Loading USB observations…</p>
+          <div id="usb-observation-data" hidden>
+            <div class="observation-plots">
+              <section aria-labelledby="observation-temperature-title">
+                <h4 id="observation-temperature-title">Temperature</h4>
+                <div id="observation-temperature-chart" class="plot observation-plot"></div>
+              </section>
+              <section class="humidity" aria-labelledby="observation-humidity-title">
+                <h4 id="observation-humidity-title">Relative humidity</h4>
+                <div id="observation-humidity-chart" class="plot observation-plot"></div>
+              </section>
+            </div>
+            <p class="observation-axis">PC first-observation time (UTC)</p>
+            <div class="observation-inspector">
+              <label for="usb-observation-pick">Inspect a record</label>
+              <select id="usb-observation-pick" aria-describedby="usb-observation-hint"></select>
+              <p id="usb-observation-hint" class="usb-context">Hover or tap either chart, or use the selector. Records can share a capture time.</p>
+              <dl class="observation-detail">
+                <div><dt>Exact values</dt><dd id="usb-observation-values"></dd></div>
+                <div><dt>PC first observed (UTC)</dt><dd><time id="usb-observation-first"></time></dd></div>
+                <div><dt>PC capture window (UTC)</dt><dd>Previous capture: <time id="usb-observation-after"></time><br>First capture with this record: <time id="usb-observation-before"></time></dd></div>
+                <div><dt>Original sample time</dt><dd>Unknown</dd></div>
+              </dl>
+            </div>
+          </div>
+        </section>
       </div>
       <footer class="usb-footer">Read-only capture was verified on the tested FreeTec NC7004-675. This page loads saved data; it does not connect to or configure the device. Firmware and Wi-Fi remain unverified.</footer>
     </section>

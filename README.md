@@ -15,6 +15,8 @@ The tested original **FreeTec NC7004-675** is USB HID **1941:8021 / REV 0100**. 
 | Separate UTC CSV archive and vendor-file normalization | Automatic software/firmware installer |
 | Windows start/stop helpers and GitHub release checker | Paid CI, cloud dependency or autostart |
 
+Interactive USB graphs now show exact values and confirmed additions first observed by the PC. Original sample times remain unknown; see [observation and retention semantics](docs/usage.md#interactive-usb-observation-graphs). An optional authenticated private-WLAN bridge is prepared; physical Wi-Fi verification is pending, and the wired dashboard does not depend on it.
+
 **USB-read time is not measurement time.** USB history stays separate from the timestamped live/demo CSV datasets. Statistics cover the selected storage page, not the complete logger history; overlapping captures are not pooled into misleading averages.
 
 ## Start on Windows

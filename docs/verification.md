@@ -56,3 +56,10 @@ The completed integration passed **67 Python tests** and the Windows parser/rele
 The dashboard was read on an authorized Galaxy S20 FE over a temporary USB/PC loopback bridge. It displayed actual captured statistics, unknown sample recorded time and an empty separate CSV archive. The phone disconnected before additional physical portrait/refresh checks; physical-phone verification is **landscape only**. Headless checks at 320/375/768/1280 px covered narrow layouts, errors/recovery, keyboard operation and reflow. No physical portrait or wireless pass is claimed.
 
 ADB mappings were gone after disconnect. Chrome first-run setup was completed signed out using installed Chrome and Google defaults; no account or extra browser was installed. No orientation write ran; no network/admin/accessibility setting changed. Published screenshots use empty isolated databases; actual personal measurements were not copied into Git.
+
+
+## Exact-value observation graph follow-up
+
+80 Python tests passed, including adjacent-native-capture observation fixtures and nine TLS bridge tests. Isolated Chromium checks covered exact values/capture bounds, coincident X selection, hover, keyboard/mobile tap, 320/375/768/1280 px layouts, stale/error recovery, empty-state behavior and USB/CSV separation. A live read-only Chromium check of the running localhost dashboard rendered two graphs and 107 confirmed additions with explicit unknown original times, without JavaScript errors. Private measurement values were not copied into Git.
+
+The combined monitor was safely restarted against its existing database to load the new endpoint; history was preserved and collection resumed without device-setting writes. The independent private-IP TLS proxy was started, but the phone disconnected before physical wireless verification. No phone Wi-Fi success or native radio capability is claimed. Native full-memory oldest-record overwrite remains unverified; selected-page rollover and application retention are separate facts.

@@ -4,6 +4,7 @@ import hashlib
 import json
 import math
 import sqlite3
+from collections import deque
 from contextlib import closing
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -14,6 +15,8 @@ from .freetec import inspect_latest_snapshot
 
 FIELDS = ("timestamp", "temperature_c", "humidity_pct", "source", "kind")
 USB_SNAPSHOT_PROVENANCES = ("operator_imported_capture", "native_usb_capture")
+USB_OBSERVATION_CAPTURE_LIMIT = 2049
+_USB_OBSERVATION_BASIS = "pc_observed_new_record"
 _SNAPSHOT_QUERY = "SELECT observed_at,sha256,provenance,snapshot_json FROM usb_snapshots"
 
 
@@ -192,6 +195,60 @@ class Store:
             ).fetchall()
         previous_records = json.loads(rows[1]["snapshot_json"])["records"] if len(rows) == 2 else None
         return _snapshot_response(rows[0] if rows else None, previous_records)
+
+    def usb_observations(self, *, limit: int = 500) -> dict:
+        """Derive PC observation times from consecutive native captures, never sample times."""
+        if type(limit) is not int or not 1 <= limit <= 2000:
+            raise ValueError("limit must be an integer from 1 to 2000")
+        with closing(self.connect()) as connection:
+            rows = connection.execute(
+                "SELECT id,observed_at,provenance,snapshot_json FROM usb_snapshots"
+                " ORDER BY observed_at DESC,id DESC LIMIT ?", (USB_OBSERVATION_CAPTURE_LIMIT,),
+            ).fetchall()
+
+        observations = deque(maxlen=limit)
+        previous_row = previous_page = previous_records = None
+        for row in reversed(rows):
+            if row["provenance"] != "native_usb_capture":
+                previous_row = None
+                continue
+            document = json.loads(row["snapshot_json"])
+            page, records = document["page"], document["records"]
+            observed_at = row["observed_at"]
+            # ID adjacency also rejects comparisons across captures reordered by a clock step.
+            if (previous_row is not None
+                    and row["id"] == previous_row["id"] + 1
+                    and observed_at > previous_row["observed_at"]
+                    and page == previous_page
+                    and len(records) > len(previous_records)
+                    and records[:len(previous_records)] == previous_records):
+                for record in records[len(previous_records):]:
+                    observations.append({
+                        "address": record["address"],
+                        "temperature_c": record["temperature_c"],
+                        "humidity_rh": record["humidity_rh"],
+                        "interval_seconds": record["interval_seconds"],
+                        "first_observed_at": observed_at,
+                        "observed_after": previous_row["observed_at"],
+                        "observed_before_or_at": observed_at,
+                        "recorded_at": None,
+                        "timestamp_basis": _USB_OBSERVATION_BASIS,
+                    })
+            previous_row, previous_page, previous_records = row, page, records
+
+        return {
+            "source": "FreeTec observed record additions",
+            "recorded_at_known": False,
+            "timestamp_basis": _USB_OBSERVATION_BASIS,
+            "observations": list(observations),
+            "inspected_capture_limit": USB_OBSERVATION_CAPTURE_LIMIT,
+            "incomplete_history": True,
+            "coverage_note": (
+                "Only confirmed additions in consecutive native captures of the same selected "
+                "page are included. Baseline records and page changes may hide records. "
+                "The bounds compare host captures, not measurement times."
+            ),
+        }
 
     def export_usb_snapshots(self, stream: TextIO) -> int:
         """Export sanitized capture envelopes, earliest host observation first."""
