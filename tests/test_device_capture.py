@@ -38,6 +38,9 @@ class DeviceSnapshotTests(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
+        env = patch.dict("os.environ", {"LOCALAPPDATA": temp.name})
+        env.start()
+        self.addCleanup(env.stop)
         self.store = Store(self.root / "readings.sqlite3")
 
     def import_file(self, data, observed_at=_FIRST):

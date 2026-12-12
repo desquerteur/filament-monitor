@@ -4,15 +4,12 @@
   const number = value => typeof value === 'number' && Number.isFinite(value);
   const format = value => number(value) ? value.toFixed(1) : '—';
   const date = value => new Date(value).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'medium' });
-  let busy = false;
+  let busy = false, chartKey;
   let hasLiveSnapshot = false;
   let lastUsbSnapshot = null;
   let lastUsbKey = null;
-  const observationLimit = 500;
+  const observationLimit = 2000;
   let observations = [];
-  let observationKey = null;
-  let observationSelection = -1;
-  let observationMarks = [];
   const svgNS = 'http://www.w3.org/2000/svg';
   function svgNode(name, attrs = {}, text) {
     const node = document.createElementNS(svgNS, name);
@@ -142,68 +139,146 @@
       if (status.textContent !== message) status.textContent = message;
     }
   }
-  function observationPlot(channel, key, label, unit) {
-    const width = 392, height = 150;
-    const left = 44, right = width - 18, top = 26, bottom = 118;
-    const values = observations.map(record => record[key]);
-    const low = Math.min(...values), high = Math.max(...values);
-    const padding = Math.max((high - low) * 0.1, 0.5);
-    const min = low - padding, max = high + padding;
-    const times = observations.map(record => Date.parse(record.first_observed_at));
-    const first = times[0], last = times[times.length - 1];
-    const x = time => first === last ? (left + right) / 2 : left + (time - first) / (last - first) * (right - left);
-    const y = value => bottom - (value - min) / (max - min) * (bottom - top);
-    const svg = svgNode('svg', { viewBox: `0 0 ${width} ${height}`, role: 'img', 'aria-label': `${label} by PC first-observation time in UTC. Use Inspect a record for exact values and times.` });
-    for (const value of [min, (min + max) / 2, max]) {
-      svg.append(svgNode('line', { x1: left, x2: right, y1: y(value), y2: y(value), class: 'grid' }));
-      svg.append(svgNode('text', { x: left - 6, y: y(value) + 4, 'text-anchor': 'end' }, format(value)));
-    }
-    svg.append(svgNode('text', { x: 8, y: 14 }, unit));
-    const tick = time => new Date(time).toISOString().slice(5, 16).replace('T', ' ');
-    svg.append(svgNode('text', { x: x(first), y: 140, 'text-anchor': first === last ? 'middle' : 'start' }, tick(first)));
-    if (first !== last) svg.append(svgNode('text', { x: right, y: 140, 'text-anchor': 'end' }, tick(last)));
-    const marks = observations.map((record, i) => svgNode('circle', { cx: x(times[i]), cy: y(record[key]), r: 3.5, class: 'point' }));
-    svg.append(...marks);
-    function inspect(event) {
-      const bounds = svg.getBoundingClientRect();
-      const px = (event.clientX - bounds.left) * width / bounds.width;
-      const py = (event.clientY - bounds.top) * height / bounds.height;
-      if (px < left - 10 || px > right + 10 || py < top - 10 || py > bottom + 10) return;
-      // Start on the selected record so identical marks retain the keyboard selection.
-      let nearest = observationSelection >= 0 ? observationSelection : 0;
-      const distance = i => (x(times[i]) - px) ** 2 + (y(values[i]) - py) ** 2;
-      for (let i = 0; i < times.length; i++) if (distance(i) < distance(nearest)) nearest = i;
-      showObservation(nearest);
-    }
-    svg.addEventListener('pointermove', event => { if (event.pointerType === 'mouse') inspect(event); });
-    svg.addEventListener('click', inspect);
-    $(`observation-${channel}-chart`).replaceChildren(svg);
-    return marks;
+  let range = '6', manual = false, points = [], cursor = -1;
+  let mark = () => {};
+  const timeOf = r => Date.parse(r.first_observed_at);
+  const localTime = r => date(r.first_observed_at);
+
+  function selectRecord(index) {
+    if (!points.length) return;
+    cursor = Math.max(0, Math.min(points.length - 1, index));
+    const r = points[cursor];
+    $('point').selectedIndex = cursor;
+    $('paired-temp').textContent = format(r.temperature_c) + ' °C';
+    $('paired-rh').textContent = r.humidity_rh + ' % RH';
+    $('window').textContent = range === 'page' ? 'Stored records have no verified sample times.' :
+      'PC capture window (UTC): ' + [r.observed_after, r.observed_before_or_at]
+        .map(t => t.replace('T', ' ').replace(/(?:Z|\+00:00)$/, '')).join(' → ');
+    mark(cursor);
   }
-  function showObservation(index) {
-    if (!observations[index] || index === observationSelection) return;
-    for (const marks of observationMarks) {
-      const previous = marks[observationSelection];
-      previous?.classList.remove('selected');
-      previous?.setAttribute('r', 3.5);
-      const current = marks[index];
-      current.classList.add('selected');
-      current.setAttribute('r', 6);
-      current.parentNode.append(current);
+
+  function drawChart() {
+    const host = $('trend'), width = host.clientWidth;
+    if (!width || !points.length) return;
+    const left = 44, right = width - 44, top = 20, bottom = host.clientHeight - 36;
+    const byPage = range === 'page';
+    const axis = points.map((r, i) => byPage ? i : timeOf(r));
+    const start = axis[0], end = axis.at(-1);
+    const xs = axis.map(v => start === end ? width / 2 : left + (v - start) / (end - start) * (right - left));
+    const svg = svgNode('svg', {width, height: host.clientHeight, 'aria-hidden': true});
+    const add = (name, attrs, value) => {
+      const node = svgNode(name, attrs, value);
+      svg.append(node);
+      return node;
+    };
+    for (let k = 0; k <= 4; k++) {
+      const y = top + k * (bottom - top) / 4;
+      add('line', {x1:left, x2:right, y1:y, y2:y, class:'grid'});
     }
-    observationSelection = index;
-    const record = observations[index];
-    $('usb-observation-pick').value = String(index);
-    $('usb-observation-values').textContent = `${record.temperature_c} °C · ${record.humidity_rh} % RH`;
-    for (const [id, value] of [['first', record.first_observed_at], ['after', record.observed_after], ['before', record.observed_before_or_at]]) {
-      const time = $(`usb-observation-${id}`);
-      time.dateTime = value;
-      time.textContent = value.replace('T', ' ').replace(/(?:Z|\+00:00)$/, '');
+    const ticks = Math.min(points.length, Math.max(2, Math.floor((right-left) / 122)));
+    let lastX = -Infinity;
+    for (let k = 0; k < ticks; k++) {
+      const i = ticks === 1 ? 0 : Math.round(k * (points.length - 1) / (ticks - 1));
+      const d = new Date(axis[i]);
+      const text = byPage ? '#' + points[i].address : end - start >= 86400000 ? d.toLocaleDateString([], {month:'short', day:'numeric'}) : d.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit', hour12:false});
+      if (xs[i] - lastX >= 60) {
+        add('text', {x:xs[i], y:bottom+24, 'text-anchor':'middle'}, text);
+        lastX = xs[i];
+      }
     }
+    const guide = add('line', {y1:top, y2:bottom, class:'guide'});
+    const traces = ['temperature_c','humidity_rh'].map((field, j) => {
+      const values = points.map(p => p[field]);
+      const low = Math.min(...values), high = Math.max(...values);
+      const key = j ? 'h' : 't', cls = j ? 'rh' : 'temp';
+      $(key+'-min').textContent = format(low);
+      $(key+'-mean').textContent = format(values.reduce((a,b) => a+b, 0) / values.length);
+      $(key+'-max').textContent = format(high);
+      const step = Math.max(j ? 1 : 0.2, Math.ceil((high-low) * 3) / 10);
+      const base = Math.round(((low+high)/2 - step*2) * 10) / 10;
+      const ys = values.map(v => bottom - (v-base) * (bottom-top) / (4*step));
+      for (let k = 0; k <= 4; k++) {
+        add('text', {x:j ? right+8 : left-8, y:bottom-k*(bottom-top)/4+4,
+          'text-anchor':j ? 'start' : 'end', class:cls}, format(base+k*step));
+      }
+      const gap = i => !byPage && axis[i] - axis[i-1] > 180000;
+      const path = xs.map((x,i) => (!i || gap(i) ? 'M' : 'L') + x + ',' + ys[i]).join(' ');
+      add('path', {d:path, class:'series '+cls});
+      xs.forEach((x,i) => {
+        if (xs.length < 45 || (!i || gap(i)) && (i === xs.length-1 || gap(i+1)))
+          add('circle',{cx:x,cy:ys[i],r:2.7,class:cls});
+      });
+      return {ys, dot:add('circle', {r:5, class:'dot '+cls})};
+    });
+    mark = i => {
+      guide.setAttribute('x1',xs[i]);
+      guide.setAttribute('x2',xs[i]);
+      for (const {ys,dot} of traces) {
+        dot.setAttribute('cx',xs[i]);
+        dot.setAttribute('cy',ys[i]);
+      }
+    };
+    const inspect = e => {
+      const box = svg.getBoundingClientRect();
+      let best = Infinity, at = 0;
+      xs.forEach((x,i) => {
+        const distance = Math.abs(x - (e.clientX-box.left)) +
+          Math.min(...traces.map(t => Math.abs(t.ys[i] - (e.clientY-box.top)))) * 0.001;
+        if (distance < best) { best = distance; at = i; }
+      });
+      selectRecord(at);
+    };
+    svg.onpointermove = inspect;
+    svg.onpointerdown = inspect;
+    host.replaceChildren(svg);
+    selectRecord(cursor);
   }
+
+  function renderChart() {
+    const previous = cursor >= 0 && cursor < points.length - 1 ? points[cursor] : null;
+    const page = lastUsbSnapshot;
+    const newerPage = page?.transport_verified && page.records.length && observations.length &&
+      Date.parse(page.observed_at) - timeOf(observations.at(-1)) > 600000;
+    if (!manual) range = observations.length && !newerPage ? '6' : 'page';
+    const byPage = range === 'page';
+    for (const b of $('ranges').children) b.setAttribute('aria-pressed', String(b.dataset.range === range));
+    points = byPage ? page?.records || [] : observations.filter(r =>
+      range === '0' || timeOf(r) >= timeOf(observations.at(-1)) - Number(range)*3600000);
+    $('chart-body').hidden = !points.length;
+    $('basis').textContent = byPage
+      ? (page ? (page.transport_verified ? 'USB' : 'Imported') + ' page ' + page.page + ' · Storage address order, not time' : 'No saved USB page')
+      : 'PC first seen · Local time' + (points.length ? ' · ' + localTime(points[0]) + ' – ' + localTime(points.at(-1)) : '');
+    $('basis').textContent += ' · Sensor times unknown';
+    $('usb-observation-status').textContent = points.length
+      ? points.length + (byPage ? ' stored records.' : ' confirmed additions · Ranges end at the last addition. Recent shows up to 2,000.')
+      : byPage ? (page ? 'The last USB page was empty. Choose Recent for confirmed additions.' : 'Connect the FreeTec to collect its first page.') : 'No confirmed additions yet. Choose USB page for stored records.';
+    if (!points.length) {
+      $('point').replaceChildren();
+      $('trend').replaceChildren();
+      cursor = -1;
+      return;
+    }
+    cursor = previous ? points.findIndex(p => p.address === previous.address && p.first_observed_at === previous.first_observed_at) : -1;
+    if (cursor < 0) cursor = points.length-1;
+    $('point').replaceChildren(...points.map((r,i) => new Option((byPage ? 'Address ' : localTime(r) + ' · #') + r.address,i)));
+    drawChart();
+  }
+  $('ranges').onclick = e => {
+    if (!e.target.dataset.range) return;
+    manual = true;
+    range = e.target.dataset.range;
+    cursor = -1;
+    renderChart();
+  };
+  $('point').onchange = e => selectRecord(e.target.selectedIndex);
+  $('trend').onkeydown = e => {
+    if (['ArrowLeft','ArrowRight','Home','End'].includes(e.key)) {
+      e.preventDefault();
+      selectRecord(e.key === 'Home' ? 0 : e.key === 'End' ? points.length-1 : cursor+(e.key === 'ArrowRight' ? 1 : -1));
+    }
+  };
+  new ResizeObserver(drawChart).observe($('trend'));
   async function refreshObservations(signal) {
-    const status = $('usb-observation-status');
-    let message;
     try {
       const payload = await get(`/api/usb-observations?limit=${observationLimit}`, signal);
       const basis = 'pc_observed_new_record';
@@ -219,35 +294,30 @@
             && r.first_observed_at === r.observed_before_or_at && Date.parse(r.observed_after) < Date.parse(r.first_observed_at))) {
         throw new Error('Invalid USB observations');
       }
-      const key = JSON.stringify(records);
-      if (key !== observationKey) {
-        const selected = JSON.stringify(observations[observationSelection]);
-        observations = [...records].sort((a, b) => Date.parse(a.first_observed_at) - Date.parse(b.first_observed_at));
-        observationSelection = -1;
-        if (observations.length) {
-          $('usb-observation-pick').replaceChildren(...observations.map((record, i) => new Option(
-            `${i + 1} · ${record.temperature_c} °C · ${record.humidity_rh} % RH · ${record.first_observed_at} · Address ${record.address}`, i)));
-          observationMarks = [
-            observationPlot('temperature', 'temperature_c', 'Temperature', '°C'),
-            observationPlot('humidity', 'humidity_rh', 'Relative humidity', '% RH')
-          ];
-          const index = observations.findIndex(record => JSON.stringify(record) === selected);
-          showObservation(index < 0 ? observations.length - 1 : index);
-        }
-        $('usb-observation-data').hidden = !observations.length;
-        observationKey = key;
-      }
-      status.removeAttribute('data-error');
-      message = records.length
-        ? `${records.length} confirmed ${records.length === 1 ? 'addition' : 'additions'} shown (up to ${observationLimit} most recent).`
-        : 'No confirmed new records to plot yet. Existing stored samples are listed above without guessed timestamps.';
+      observations = records;
+      return true;
     } catch {
-      status.dataset.error = 'true';
-      message = observations.length
-        ? 'Could not refresh USB observations. The charts show the last loaded data and may be stale.'
-        : 'Could not load USB observations. Check the local server and try refreshing.';
+      return false;
     }
-    if (status.textContent !== message) status.textContent = message;
+  }
+  async function refreshCollector(signal) {
+    const node = $('collector');
+    node.dataset.state = 'waiting';
+    try {
+      const {collection} = await get('/api/status', signal);
+      if (!collection) node.textContent = 'Saved history · Browser view';
+      else if (collection.state === 'checking') node.textContent = 'Checking USB…';
+      else if (collection.state === 'waiting') node.textContent = collection.message === 'No unique matching FreeTec USB logger was available.'
+        ? 'Connect one FreeTec via USB · Retrying every minute'
+        : collection.message + ' Retrying every minute.';
+      else if (collection.state === 'captured' && Date.now() >= Date.parse(collection.observed_at)
+          && Date.now() - Date.parse(collection.observed_at) < 100000) {
+        node.dataset.state = 'ok';
+        node.textContent = 'USB read successful · Polling every minute';
+      } else node.textContent = 'USB read overdue · Saved history';
+    } catch {
+      node.textContent = 'Server unavailable · Saved history';
+    }
   }
   async function refreshLive(signal) {
     $('connection').textContent = 'Refreshing the CSV archive…';
@@ -310,7 +380,17 @@
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 10000);
     try {
-      await Promise.all([refreshUsb(controller.signal), refreshObservations(controller.signal), refreshLive(controller.signal)]);
+      const signal = controller.signal;
+      const [, ok] = await Promise.all([refreshUsb(signal), refreshObservations(signal),
+        refreshCollector(signal), $('csv').open && refreshLive(signal)]);
+      const s = lastUsbSnapshot;
+      $('last-read').textContent = s ? (s.transport_verified ? 'Last USB read: ' : 'Imported capture: ') + date(s.observed_at) : 'No saved capture';
+      const key = JSON.stringify([observations, s?.observed_at, ok, $('usb-status').dataset.error]);
+      if (key !== chartKey) {
+        renderChart();
+        chartKey = key;
+      }
+      $('warning').hidden = ok && !$('usb-status').dataset.error;
     } finally {
       clearTimeout(timeout);
       busy = false;
@@ -318,8 +398,9 @@
     }
   }
   $('refresh').addEventListener('click', refresh);
-  $('usb-observation-pick').addEventListener('change', event => showObservation(Number(event.target.value)));
+  $('csv').ontoggle = () => { if ($('csv').open) refresh(); };
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
-  setInterval(() => { if (!document.hidden) refresh(); }, 30000);
+  setInterval(() => { if (!document.hidden) refresh(); }, 15000);
+  setTimeout(refresh, 2000);
   refresh();
 })();

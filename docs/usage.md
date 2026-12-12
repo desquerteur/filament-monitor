@@ -70,7 +70,7 @@ Device label/model knowledge is distinct from verified acquisition. `identity: "
 
 ## Dashboard behavior
 
-The separate CSV archive panel requests only live readings; the dedicated USB panel uses its own snapshot endpoint. Latest stored temperature/humidity, paired charts of the latest 50 rows, recent 10-row table, all-live min/mean/max and CSV export are available. It refreshes every 30 seconds while visible, uses a 10-second request timeout, and flags readings older than five minutes. A retained snapshot after a failed refresh is not fresh live data. There is no data generation, import UI, Wi-Fi credentials form or demo mode in the dashboard.
+The separate CSV archive panel requests only live readings; the dedicated USB panel uses its own snapshot endpoint. Latest stored temperature/humidity, paired charts of the latest 50 rows, recent 10-row table, all-live min/mean/max and CSV export are available. It refreshes every 15 seconds while visible and expanded, uses a 10-second request timeout, and flags readings older than five minutes. A retained snapshot after a failed refresh is not fresh live data. There is no data generation, import UI, Wi-Fi credentials form or demo mode in the dashboard.
 
 ## Troubleshooting
 
@@ -139,7 +139,9 @@ The real Android test used a temporary ADB USB reverse mapping from phone port 8
 
 ## Interactive USB observation graphs
 
-The USB panel has two views: selected-page stored records (exact values by record index, original sample times unknown), and confirmed additions first observed by this PC. Hover/tap a graph or use its keyboard-accessible selector for exact values and UTC capture bounds. Multiple records may share a PC capture time.
+The USB panel has two views: selected-page stored records (exact values by record index, original sample times unknown), and confirmed additions first observed by this PC. Hover/tap a graph or use its keyboard-accessible selector for exact values and UTC capture bounds. Multiple records may share a PC capture time. The comparison chart shows local PC time, with the selected observation window in UTC. Choose 1h, 6h or 24h ending at the last addition, Recent for up to 2,000 additions from the last 2,049 captures, or USB page for the latest stored page in address order. Statistics follow the selection. Gaps over three minutes break the traces. When the latest native page has records but no recent additions, the default switches to the page. CSV stays collapsed.
+
+The desktop shortcut launches a dedicated app window using the installed browser. The desktop server adds a collection field to /api/status (checking, waiting or captured); the plain server returns null. This reports capture attempts, not continuous connectivity. The legacy device fields remain unverified. The desktop and CLI share a Windows collector lease. If the port or collector is busy, close the previous monitor before opening another.
 
 `GET /api/usb-observations?limit=500` derives additions only from adjacent, actual native captures on the same page with an unchanged stored prefix. It excludes operator imports, initial-page baselines and uncertain page transitions. The displayed previous/first capture window describes PC observations, **not a proven sensor sampling interval**. The first-observed time is the completing capture's PC time; it is never written to the logger. Keep the collector running and the PC clock accurate for a useful future observation timeline. Disconnects, clock jumps, page transitions or missed captures can leave gaps. This is deliberately incomplete rather than fabricated history.
 

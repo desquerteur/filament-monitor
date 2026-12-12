@@ -11,7 +11,7 @@ One instrument surface per dataset. Use borders and spacing to separate sections
 - Ink: `#17324d` — primary text, controls, live temperature trace.
 - Plot: `#edf3f8` — graph background.
 - Blue: `#1765a6` — live humidity trace and keyboard focus.
-- USB ink: `#155450` — USB section rule, dataset label, disclosure, and USB temperature marks. Wash: `#e8f4f1` — USB header, table headings, and record inspector.
+- USB ink: `#155450` — USB section rule, dataset label, disclosure, and successful read state. Wash: `#e8f4f1` — USB header, table headings, and record inspector.
 - Warning ink: `#765000`; warning wash: `#fff2cd`. The USB error state also uses explicit text, not color alone.
 - Secondary text: `#526477`; borders: `#c6d3df`.
 
@@ -20,25 +20,15 @@ Use local `Segoe UI`, `Helvetica Neue`, Arial, sans-serif. Body: 16px with 1.5 l
 
 Maximum content width 1120px, centered. Spacing: 4, 8, 12, 16, 20, 24 and 32px. Panel radius 14px; controls and inset metric groups 6px. USB metadata is three columns and metric groups are two; both become single columns at 680px and below. The USB table wraps its headers within the content width. The live ledger has its own horizontal scroll region if necessary. Interactive targets are at least 44px tall.
 
-```text
-Filament Monitor                                        Refresh readings
-+ USB stored readings · Saved USB capture, not live --------------------+
-| Capture state / source / USB read at / unknown sample recorded time   |
-| Selected page and sample count / comparison / provenance             |
-| Temperature min / mean / max     | Humidity min / mean / max          |
-| Stored sample details (disclosure opens address-ordered table)       |
-| New records first seen by the PC: temperature and humidity charts   |
-| Shared record selector, exact values and host observation window    |
-+-----------------------------------------------------------------------+
-Live CSV archive — separate timestamped dataset
-Latest timestamped reading / temperature and humidity history
-Recent readings ledger                                   Export live CSV
-```
+## Desktop comparison surface
+- Put FreeTec polling status and last PC read above a single white comparison chart. Use a 32px title, 13px context and a 14px range bar with a 3px active underline. Collapse capture details and CSV separately.
+- Temperature: red #b63841, left axis. Humidity: blue #1369a8, right axis. Match each label and table row to the 2.3px trace. Thin #dbe3e9 grid, dashed #73899c cursor, white-edged paired markers. Selected values are 30px, 24px at narrow widths. Amber #855018 indicates waiting or unverified state.
+- Plot height 36vh bounded to 240–440px. Stack controls at 780px; keep both axes and shift the selector below paired values. Use 44px-tall controls. No remote assets. Use the Windows Performance Monitor icon on local shortcuts.
+- Use local time for confirmed first observations with exact UTC capture bounds below. Separate gaps over three minutes. The USB page uses storage addresses instead. Up to 2,000 records; ranges end at the last addition. Hover, touch, arrow keys, Home/End and the selector update both values together.
 
 ## Behavior and accessibility
 - USB and CSV fetch independently. A USB request failure retains the last loaded capture and marks it as potentially stale. Loading, no saved capture, empty selected page and loaded page are distinct. Refresh reads local APIs, not hardware.
-- Host USB read time is not measurement time. Individual recorded times and age stay unknown. USB statistics and sample details cover only the selected storage page; numeric address order is not a timeline. Unchanged captures are not described as new measurements.
-- The USB observation graphs show up to 500 confirmed new records versus PC first-observation time in UTC, never original sample time. Unconnected points avoid implying readings between captures; different records can share an x-coordinate. Selected marks are larger and filled in both graphs. A shared, 44px-tall native selector gives keyboard and touch access to every record, including coincident points. The inline inspector shows exact values and the interval in which the addition was observed, not a measurement-time interval. Charts and detail grids stack at 680px and below.
+- Host USB read time is not measurement time. Individual recorded times and age stay unknown. USB page statistics and sample details cover only the selected storage page; numeric address order is not a timeline. Unchanged captures are not described as new measurements.
 - The observation fetch has its own empty, failure, and stale-data notices. Baseline records, changing selected pages and capture gaps can leave omissions; the timeline does not claim complete device history.
 - The FreeTec NC7004-675 was tested through the read-only USB path; a local API response is not a hardware connection. Firmware and Wi-Fi remain unverified.
 - CSV requests and export use `kind=live`. Archive charts show up to 50 returned samples; the recent table shows up to 10. Archive statistics describe the entire live dataset. USB records are excluded.

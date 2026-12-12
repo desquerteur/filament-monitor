@@ -17,7 +17,16 @@ The tested original **FreeTec NC7004-675** is USB HID **1941:8021 / REV 0100**. 
 
 Interactive USB graphs now show exact values and confirmed additions first observed by the PC. Original sample times remain unknown; see [observation and retention semantics](docs/usage.md#interactive-usb-observation-graphs). An optional authenticated private-WLAN bridge is prepared; physical Wi-Fi verification is pending, and the wired dashboard does not depend on it.
 
-**USB-read time is not measurement time.** USB history stays separate from the timestamped live/demo CSV datasets. Statistics cover the selected storage page, not the complete logger history; overlapping captures are not pooled into misleading averages.
+**USB-read time is not measurement time.** USB history stays separate from the timestamped live/demo CSV datasets. Page statistics cover the selected storage page, not the complete logger history; overlapping captures are not pooled into misleading averages.
+
+## FreeTec Monitor for Windows
+
+With Python 3.11+ (including py and pythonw) and Chrome or Edge installed, run
+`pwsh -File tools/windows/Install-FreeTec.ps1` from this checkout. Open **FreeTec Monitor** from Start or the desktop. The shortcuts run this checkout directly, so source updates apply on reopening without a separate build. Reinstall after moving the folder. Delete both shortcuts to remove the integration; this does not delete the archive.
+
+Opening the app starts one read-only collector and the loopback dashboard on 127.0.0.1:8766. Close the window to stop both after any pending read. Do not start a parallel CLI collector. There is no boot startup, firewall change or Wi-Fi bridge. The app uses a dedicated local browser profile under %LOCALAPPDATA%/FilamentMonitor/WindowProfile, not your personal profile.
+
+A read is attempted immediately and 60 seconds after each attempt. Refresh reloads saved results, not the device. If USB is missing, saved data stays visible with the last PC read and a retry notice. A successful read does not prove a new measurement. The main chart shows statistics for the chosen observations; USB page shows address order, including records without known times.
 
 ## Start on Windows
 

@@ -1,4 +1,6 @@
 """Explicit foreground collection; importing this module does not load a transport."""
+from contextlib import contextmanager
+import os
 import sqlite3
 import sys
 from datetime import UTC, datetime
@@ -61,7 +63,35 @@ def capture_once(store: Store) -> tuple[str, int]:
     return observed_at, count
 
 
+@contextmanager
+def collector_lock():
+    """Share one Windows byte-range lease across CLI and desktop capture loops."""
+    if sys.platform != "win32":
+        yield
+        return
+    import msvcrt
+
+    directory = Path(os.environ["LOCALAPPDATA"]) / "FilamentMonitor"
+    directory.mkdir(parents=True, exist_ok=True)
+    with (directory / "collector.lock").open("a+b") as lease:
+        lease.seek(0)
+        try:
+            msvcrt.locking(lease.fileno(), msvcrt.LK_NBLCK, 1)
+        except OSError:
+            raise RuntimeError("A FreeTec collector is already open. Close it before starting another.") from None
+        yield
+
+
 def run_collector(store: Store, *, watch: bool = False, interval: int | None = None) -> int:
+    try:
+        with collector_lock():
+            return _collect(store, watch=watch, interval=interval)
+    except RuntimeError as exc:
+        print(f"Capture failed: {exc}", file=sys.stderr, flush=True)
+        return 1
+
+
+def _collect(store: Store, *, watch: bool = False, interval: int | None = None) -> int:
     """Attempt a capture immediately; a watcher waits after each attempt."""
     if interval is None:
         interval = DEFAULT_WATCH_INTERVAL

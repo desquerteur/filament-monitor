@@ -2,6 +2,7 @@
 import io
 import json
 import mimetypes
+import socket
 import sqlite3
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -10,7 +11,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 from .storage import Store, validate_kind, validate_limit
 
 
-def make_server(store: Store, *, host="127.0.0.1", port=8766, web_root=None):
+def make_server(store: Store, *, host="127.0.0.1", port=8766, web_root=None, collection=None):
     if host not in ("127.0.0.1", "localhost"):
         raise ValueError("only IPv4 loopback binding is supported")
     root = Path(web_root or Path(__file__).resolve().parent.parent / "web").resolve()
@@ -94,6 +95,7 @@ def make_server(store: Store, *, host="127.0.0.1", port=8766, web_root=None):
                     "device": {"identity": "unknown", "connected": False,
                                "label_model": "FreeTec NC7004-675",
                                "acquisition_verified": False},
+                    "collection": collection.status if collection else None,
                     "hardware_verified": False, "mode": "local-only",
                     "live_readings": store.stats(kind="live")["count"],
                     "demo_readings": store.stats(kind="demo")["count"],
@@ -117,4 +119,11 @@ def make_server(store: Store, *, host="127.0.0.1", port=8766, web_root=None):
         do_DELETE = do_POST
         do_OPTIONS = do_POST
 
-    return ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    class LoopbackServer(ThreadingHTTPServer):
+        def server_bind(self):
+            if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+                self.allow_reuse_address = False
+                self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+            super().server_bind()
+
+    return LoopbackServer(("127.0.0.1", port), Handler)
