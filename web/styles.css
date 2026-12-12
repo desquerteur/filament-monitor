@@ -108,3 +108,27 @@ h1 { font-size:32px; }
 
 #window { color:var(--muted); font-size:12px; margin:0 0 10px; overflow-wrap:anywhere; }
 #basis, #usb-observation-status, #window { max-width:none; }
+
+/* PC archive actions are distinct from the manual logger reset. */
+[hidden] { display:none !important; }
+a { color:var(--blue); text-underline-offset:3px; }
+.history-tools,.dialog-actions { display:flex; align-items:start; gap:12px; flex-wrap:wrap; }
+.history-tools { margin-top:12px; justify-content:space-between; font-size:14px; }
+.history-tools summary { padding:12px 0; cursor:pointer; font-weight:600; }
+.history-tools a,#catchup-link { display:inline-block; padding:12px 0; font-size:14px; }
+.history-tools details { flex:1 1 24rem; }
+#clear-usb { background:transparent; color:#97323c; border-color:currentColor; }
+#clear-usb:hover { background:#fff; }
+#clear-result { color:var(--usb-ink); font-size:14px; }
+#clear-dialog { width:min(30rem,calc(100% - 32px)); padding:20px; border:1px solid var(--line); border-radius:14px; color:var(--ink); }
+#clear-dialog::backdrop { background:rgb(23 50 77 / 48%); }
+#clear-dialog p:not(:empty) { margin-top:12px; }
+.dialog-actions { justify-content:flex-end; margin-top:20px; }
+#clear-error { color:#97323c; overflow-wrap:anywhere; }
+#confirm-clear { background:#97323c; border-color:#97323c; }
+#confirm-clear:hover { background:#792530; }
+@media(max-width:420px) {
+  .dialog-actions button,#clear-usb { width:100%; }
+  #ranges { flex-wrap:wrap; }
+  .stats > * { padding-inline:3px; }
+}

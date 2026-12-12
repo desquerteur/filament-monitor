@@ -16,10 +16,14 @@
         <p id="last-read">Looking for saved readings…</p></div>
         <button id="refresh" type="button" title="Reload saved readings">Refresh</button></div>
     </header>
+    <aside id="pending" class="hardware-notice" hidden>
+      <strong>Waiting for the logger to return to page 1</strong>
+      <p>Saving is paused to keep old records out of the archive. If you already reset the logger, reconnect it via USB. Otherwise, see <a href="#reset-help">how to erase the logger</a> below.</p>
+    </aside>
     <section class="instrument trends" aria-labelledby="trends-title">
       <div class="trend-head">
         <h2 id="trends-title">Temperature &amp; humidity</h2>
-        <div id="ranges" role="group" aria-label="Period ending at last observed addition">
+        <div id="ranges" role="group" aria-label="Last hours to now, recent additions or stored USB page">
           <button data-range="1" type="button">1h</button>
           <button data-range="6" type="button" aria-pressed="true">6h</button>
           <button data-range="24" type="button">24h</button>
@@ -43,7 +47,38 @@
         </div>
       </div>
       <p id="usb-observation-status" role="status" class="usb-status"></p>
+      <a id="catchup-link" href="#catchup" hidden></a>
     </section>
+    <div class="history-tools">
+      <details id="reset-help">
+        <summary>How to erase the logger</summary>
+        <p><strong>This erases all recordings on the device.</strong> Disconnect USB and remove the battery. Hold <strong>SET</strong> while reinserting the battery. Reconnect USB to read the logger again.</p>
+        <a href="https://www.free-tec.de/USB-Temperatur-REF-70043-919.shtml" target="_blank" rel="noopener noreferrer">FreeTec reset FAQ · 2 March 2010 (German)</a>
+      </details>
+      <button id="clear-usb" type="button" aria-haspopup="dialog" hidden>Clear PC USB history…</button>
+    </div>
+    <p id="clear-result" role="status"></p>
+    <dialog id="clear-dialog" aria-labelledby="clear-title" aria-describedby="clear-description">
+      <h2 id="clear-title">Clear USB history on this PC?</h2>
+      <div id="clear-description">
+        <p>This permanently deletes <strong>all USB captures and observations</strong> from this app’s database, not just the selected range. You can’t undo this.</p>
+        <p>The logger’s memory, imported CSV readings, exported files and raw backups stay intact.</p>
+      </div>
+      <p id="clear-error" role="alert"></p>
+      <div class="dialog-actions">
+        <button id="cancel-clear" type="button" autofocus>Cancel</button>
+        <button id="confirm-clear" type="button">Delete PC history</button>
+      </div>
+    </dialog>
+    <details id="catchup" class="fold" hidden>
+      <summary>Earlier USB pages from the latest read</summary>
+      <p class="usb-context">These records were retrieved together, possibly after time offline. Their individual measurement times are unknown.</p>
+      <table class="usb-table">
+        <caption class="sr-only">Additional records from earlier USB pages</caption>
+        <thead><tr><th scope="col">Storage address</th><th scope="col">Temp. (°C)</th><th scope="col">Humidity (% RH)</th></tr></thead>
+        <tbody id="catchup-readings"></tbody>
+      </table>
+    </details>
     <details class="fold"><summary>USB capture details</summary>
     <section class="instrument usb-instrument" aria-labelledby="usb-title">
       <header class="usb-header">
@@ -120,7 +155,7 @@
       </section>
     </section>
     </details>
-    <footer class="page-footer"><p>Local-only · USB capture and CSV archive</p><p>Only confirmed additions on the same USB page are timed. Page changes and gaps may hide records. Sensor sample times are unknown.</p></footer>
+    <footer class="page-footer"><p>Local-only · USB capture and CSV archive</p><p>Times show when this PC first saw additions. A batch can share one time. Page changes and gaps may hide records. Sensor sample times are unknown.</p></footer>
     <noscript><p class="hardware-notice">JavaScript is required to load stored readings. No measurements are displayed without it.</p></noscript>
   </main>
 </body>

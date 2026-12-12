@@ -101,7 +101,10 @@ def _authenticated(values: list[str], expected: bytes) -> bool:
 def _fetch(target: str) -> tuple[int, bytes]:
     conn = http.client.HTTPConnection(_UPSTREAM_HOST, _UPSTREAM_PORT, timeout=3)
     try:
-        conn.request("GET", target, headers={"Host": f"{_UPSTREAM_HOST}:{_UPSTREAM_PORT}"})
+        headers = {"Host": f"{_UPSTREAM_HOST}:{_UPSTREAM_PORT}"}
+        if target.partition("?")[0] == "/api/status":
+            headers["X-FreeTec-Bridge"] = "1"
+        conn.request("GET", target, headers=headers)
         response = conn.getresponse()
         if response.status in (400, 404):
             return response.status, b""

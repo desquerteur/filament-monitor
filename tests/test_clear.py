@@ -1,0 +1,93 @@
+"""Regression cases for desktop-only clear and offline boundary persistence."""
+import http.client
+import json
+import tempfile
+import threading
+import unittest
+from contextlib import closing
+from pathlib import Path
+
+from filament_monitor.desktop import Poller
+from filament_monitor.server import make_server
+from filament_monitor.storage import Store
+from test_usb_observations import snapshot
+
+
+class ClearTests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.store = Store(Path(folder.name) / "measurements.sqlite3")
+
+    def add(self, second, payload, provenance="native_usb_capture"):
+        return self.store.add_usb_snapshot(
+            payload, observed_at=f"2026-01-01T10:00:{second:02d}Z", provenance=provenance)
+
+    def test_cursor_survives_repeat_delete_restart_and_page_change(self):
+        self.add(0, snapshot(2, [100, 101]))
+        self.assertEqual(self.store.clear_usb(), 1)
+        self.assertEqual(self.store.clear_usb(), 0)
+        self.store = Store(self.store.path)
+        self.assertEqual(self.store.usb_resume_page(), 2)
+        self.assertEqual(self.add(1, snapshot(2, [100, 101])), 0)
+        self.assertEqual(self.add(2, snapshot(2, [100, 101, 102])), 1)
+        self.assertEqual(self.store.usb_observations()["observations"][0]["address"], 520)
+        self.store.clear_usb()
+        payload = snapshot(3, [113])
+        payload = payload[:64] + snapshot(2, list(range(100, 164)))[64:320] + payload[64:]
+        self.add(3, payload)
+        self.assertEqual(self.store.usb_resume_page(), 3)
+        rows = self.store.usb_observations()["observations"]
+        self.assertEqual([r["address"] for r in rows], list(range(524, 769, 4)))
+        self.assertEqual(self.add(4, snapshot(3, [113])), 1)
+        self.assertEqual(self.store.usb_observations()["observations"], rows)
+
+    def test_physical_hold_rejects_stale_pages_imports_and_full_indicator(self):
+        with closing(self.store.connect()) as db, db:
+            db.execute("INSERT INTO usb_reset VALUES (1,150,5,1)")
+            db.execute("INSERT INTO usb_boundary VALUES (1,'2026-01-01T09:00:00.000000+00:00')")
+        self.store.clear_usb()
+        for page in [150, 151, 1]:
+            with self.assertRaises(ValueError):
+                self.add(1, snapshot(page, [100]))
+        first = bytearray(snapshot(1, [103, 105, 107]))
+        first[3] = first[-29] = 1
+        with self.assertRaises(ValueError):
+            self.add(2, bytes(first), "operator_imported_capture")
+        self.assertTrue(self.store.awaiting_reset())
+        self.assertIsNone(self.store.usb_snapshot()["snapshot"])
+        self.assertEqual(self.add(3, bytes(first)), 3)
+        self.assertFalse(self.store.awaiting_reset())
+        self.assertEqual(len(self.store.usb_observations()["observations"]), 3)
+
+    def test_clear_requires_same_origin_single_use_token_and_json(self):
+        self.add(0, snapshot(2, [100]))
+        with make_server(self.store, port=0, collection=Poller()) as server:
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            host, port = server.server_address
+            origin = f"http://{host}:{port}"
+
+            def request(headers, body=None):
+                with closing(http.client.HTTPConnection(host, port, timeout=4)) as conn:
+                    conn.request("GET" if body is None else "POST",
+                                 "/api/status" if body is None else "/api/clear-usb",
+                                 body=body, headers=headers)
+                    reply = conn.getresponse()
+                    return reply.status, json.loads(reply.read())
+            try:
+                self.assertNotIn("clear_token", request({"X-FreeTec-Bridge": "1"})[1])
+                token = request({})[1]["clear_token"]
+                headers = {"Origin": origin, "Content-Type": "application/json",
+                           "X-FreeTec-Token": token}
+                body = json.dumps({"confirm": "CLEAR USB HISTORY"})
+                for key in (*headers, "Host"):
+                    self.assertEqual(request({**headers, key: "invalid"}, body)[0], 403)
+                self.assertEqual(request(headers, "{}")[0], 400)
+                self.assertIsNotNone(self.store.usb_snapshot()["snapshot"])
+                self.assertEqual(request(headers, body), (200, {"cleared": 1, "device_erased": False}))
+                self.assertEqual(request(headers, body)[0], 403)
+                self.assertIsNone(self.store.usb_snapshot()["snapshot"])
+            finally:
+                server.shutdown()
+                thread.join()

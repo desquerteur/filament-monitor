@@ -11,7 +11,7 @@ from pathlib import Path
 from statistics import mean
 from typing import TextIO
 
-from .freetec import inspect_latest_snapshot
+from .freetec import inspect_latest_snapshot, inspect_native_snapshot
 
 FIELDS = ("timestamp", "temperature_c", "humidity_pct", "source", "kind")
 USB_SNAPSHOT_PROVENANCES = ("operator_imported_capture", "native_usb_capture")
@@ -64,7 +64,7 @@ def _snapshot_response(row: sqlite3.Row | None, previous_records: list[dict] | N
         }
     return {
         "source": "FreeTec USB stored records",
-        "latestpage_only": True,
+        "latestpage_only": not (snapshot and snapshot.get("catchup_records")),
         "recorded_at_known": False,
         "timestamp_basis": "host_capture_time_only",
         "snapshot": snapshot,
@@ -132,6 +132,13 @@ class Store:
                 );
                 CREATE INDEX IF NOT EXISTS readings_kind_timestamp
                 ON readings(kind, timestamp DESC);
+                CREATE TABLE IF NOT EXISTS usb_reset (
+                    id INTEGER PRIMARY KEY CHECK(id=1), page INTEGER NOT NULL,
+                    slots INTEGER NOT NULL, awaiting INTEGER NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS usb_boundary (
+                    id INTEGER PRIMARY KEY CHECK(id=1), observed_at TEXT NOT NULL
+                );
                 CREATE TABLE IF NOT EXISTS usb_snapshots (
                     id INTEGER PRIMARY KEY,
                     observed_at TEXT NOT NULL,
@@ -162,7 +169,11 @@ class Store:
         observed_at = canonical_observed_at(observed_at)
         if provenance not in USB_SNAPSHOT_PROVENANCES:
             raise ValueError("invalid USB snapshot provenance")
-        decoded = inspect_latest_snapshot(payload)
+        native = provenance == "native_usb_capture"
+        pages = inspect_native_snapshot(payload) if native else (inspect_latest_snapshot(payload),)
+        decoded = pages[-1]
+        page = decoded.config.active_page
+        first_page = page - len(pages) + 1
         records = [
             {
                 "address": record.address,
@@ -171,21 +182,92 @@ class Store:
                 "interval_seconds": record.interval_minutes * 60,
                 "recorded_at": None,
             }
-            for record in decoded.records
+            for part in pages for record in part.records
         ]
-        document = {
-            "page": decoded.config.active_page,
-            "configuration": {"interval_seconds": decoded.config.interval_minutes * 60},
-            "records": records,
-        }
         with closing(self.connect()) as connection, connection:
+            connection.execute("BEGIN IMMEDIATE")
+            marker = connection.execute("SELECT * FROM usb_reset").fetchone()
+            boundary = connection.execute("SELECT observed_at FROM usb_boundary").fetchone()
+            if marker and marker["awaiting"]:
+                # Only a native return to the first bank releases a physical reset hold.
+                if (not native or first_page != 1 or page >= marker["page"]
+                        or decoded.config.page_mirror != page):
+                    raise ValueError("Waiting for the logger to reset to page one")
+                connection.execute("DELETE FROM usb_reset")
+                marker = None
+            if native and marker:
+                if first_page == marker["page"] and len(records) >= marker["slots"]:
+                    records = records[marker["slots"]:]
+                if page != marker["page"] or len(decoded.records) < marker["slots"]:
+                    connection.execute("DELETE FROM usb_reset")
+            current = [r for r in records if r["address"] // 256 == page]
+            document = {
+                "page": page,
+                "configuration": {"interval_seconds": decoded.config.interval_minutes * 60},
+                "records": current,
+            }
+            if native:
+                previous = self._last_native(connection)
+                older = records[:len(records) - len(current)]
+                if older and previous and previous["page"] == first_page:
+                    prefix = previous["records"]
+                    if older[:len(prefix)] != prefix:
+                        raise ValueError("Previous page changed during offline collection")
+                    older = older[len(prefix):]
+                if older:
+                    document["catchup_records"] = older
+                if page != first_page:
+                    document["continued_from_page"] = first_page
+                if boundary:
+                    document["cleared_after"] = boundary[0]
+                    connection.execute("DELETE FROM usb_boundary")
             connection.execute(
                 "INSERT INTO usb_snapshots(observed_at,sha256,provenance,snapshot_json)"
                 " VALUES (?,?,?,?)",
                 (observed_at, hashlib.sha256(payload).hexdigest(), provenance,
                  json.dumps(document, allow_nan=False, separators=(",", ":"))),
             )
-        return len(records)
+        return len(current)
+
+    @staticmethod
+    def _last_native(connection):
+        row = connection.execute(
+            "SELECT snapshot_json FROM usb_snapshots WHERE provenance='native_usb_capture'"
+            " ORDER BY id DESC LIMIT 1"
+        ).fetchone()
+        return json.loads(row[0]) if row else None
+
+    def awaiting_reset(self):
+        with closing(self.connect()) as connection:
+            return bool(connection.execute("SELECT 1 FROM usb_reset WHERE awaiting=1").fetchone())
+
+    def usb_resume_page(self):
+        with closing(self.connect()) as connection:
+            marker = connection.execute("SELECT * FROM usb_reset").fetchone()
+            if marker:
+                return None if marker["awaiting"] else marker["page"]
+            last = self._last_native(connection)
+            return last["page"] if last else None
+
+    def clear_usb(self):
+        """Clear USB only. Keep an address cursor, never the cleared measurements."""
+        with closing(self.connect()) as connection, connection:
+            connection.execute("BEGIN IMMEDIATE")
+            latest = self._last_native(connection)
+            if latest:
+                rows = latest["records"]
+                if rows:
+                    slots = (rows[-1]["address"] % 256) // 4 + 1
+                    connection.execute("INSERT OR REPLACE INTO usb_reset VALUES (1,?,?,0)",
+                                       (latest["page"], slots))
+                elif not connection.execute("SELECT 1 FROM usb_reset").fetchone():
+                    connection.execute("INSERT INTO usb_reset VALUES (1,?,0,0)", (latest["page"],))
+                last = connection.execute(
+                    "SELECT observed_at FROM usb_snapshots WHERE provenance='native_usb_capture'"
+                    " ORDER BY id DESC LIMIT 1"
+                ).fetchone()
+                connection.execute("INSERT OR REPLACE INTO usb_boundary VALUES(1,?)", (last[0],))
+            return connection.execute("DELETE FROM usb_snapshots").rowcount
 
     def usb_snapshot(self) -> dict:
         """Return the latest capture and its own metrics, never aggregate repeated pages."""
@@ -216,24 +298,26 @@ class Store:
             page, records = document["page"], document["records"]
             observed_at = row["observed_at"]
             # ID adjacency also rejects comparisons across captures reordered by a clock step.
-            if (previous_row is not None
-                    and row["id"] == previous_row["id"] + 1
-                    and observed_at > previous_row["observed_at"]
-                    and page == previous_page
-                    and len(records) > len(previous_records)
-                    and records[:len(previous_records)] == previous_records):
-                for record in records[len(previous_records):]:
-                    observations.append({
-                        "address": record["address"],
-                        "temperature_c": record["temperature_c"],
-                        "humidity_rh": record["humidity_rh"],
-                        "interval_seconds": record["interval_seconds"],
-                        "first_observed_at": observed_at,
-                        "observed_after": previous_row["observed_at"],
-                        "observed_before_or_at": observed_at,
-                        "recorded_at": None,
-                        "timestamp_basis": _USB_OBSERVATION_BASIS,
-                    })
+            additions = []
+            lower = document.get("cleared_after")
+            if lower and lower < observed_at:
+                additions = document.get("catchup_records", []) + records
+            elif (previous_row is not None
+                  and row["id"] == previous_row["id"] + 1
+                  and observed_at > previous_row["observed_at"]):
+                lower = previous_row["observed_at"]
+                if document.get("continued_from_page") == previous_page:
+                    additions = document.get("catchup_records", []) + records
+                elif page == previous_page and records[:len(previous_records)] == previous_records:
+                    additions = records[len(previous_records):]
+            for record in additions:
+                observations.append({
+                    **record,
+                    "first_observed_at": observed_at,
+                    "observed_after": lower,
+                    "observed_before_or_at": observed_at,
+                    "timestamp_basis": _USB_OBSERVATION_BASIS,
+                })
             previous_row, previous_page, previous_records = row, page, records
 
         return {
@@ -244,8 +328,8 @@ class Store:
             "inspected_capture_limit": USB_OBSERVATION_CAPTURE_LIMIT,
             "incomplete_history": True,
             "coverage_note": (
-                "Only confirmed additions in consecutive native captures of the same selected "
-                "page are included. Baseline records and page changes may hide records. "
+                "Includes verified forward page transitions and post-clear additions. "
+                "Baselines and ambiguous wraps may hide records. "
                 "The bounds compare host captures, not measurement times."
             ),
         }

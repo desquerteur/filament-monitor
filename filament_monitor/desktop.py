@@ -16,17 +16,30 @@ class Poller:
     def __init__(self):
         self.status = {"state": "checking"}
         self.stop = threading.Event()
+        self.gate = threading.Lock()
+
+    def clear(self, store):
+        # Serialize the complete capture (including persistence) against deletion.
+        if not self.gate.acquire(timeout=3):
+            raise RuntimeError("Capture in progress. Try again when it finishes.")
+        try:
+            count = store.clear_usb()
+            self.status = {"state": "waiting", "message": "History cleared. Waiting for new records."}
+            return count
+        finally:
+            self.gate.release()
 
     def run(self, store):
         while not self.stop.is_set():
-            try:
-                observed_at, count = capture_once(store)
-            except CaptureError as exc:
-                self.status = {"state": "waiting", "message": str(exc)}
-            except Exception:
-                self.status = {"state": "waiting", "message": "Local capture failed."}
-            else:
-                self.status = {"state": "captured", "observed_at": observed_at, "count": count}
+            with self.gate:
+                try:
+                    observed_at, count = capture_once(store)
+                except CaptureError as exc:
+                    self.status = {"state": "waiting", "message": str(exc)}
+                except Exception:
+                    self.status = {"state": "waiting", "message": "Local capture failed."}
+                else:
+                    self.status = {"state": "captured", "observed_at": observed_at, "count": count}
             if self.stop.wait(60):
                 return
 

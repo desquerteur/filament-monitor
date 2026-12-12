@@ -31,6 +31,8 @@ _IO_TIMEOUT = 6
 _WORKER_TIMEOUT = 10
 _LATEST_IO_TIMEOUT = 12
 _LATEST_WORKER_TIMEOUT = 16
+_CATCHUP_IO_TIMEOUT = 120
+_CATCHUP_WORKER_TIMEOUT = _CATCHUP_IO_TIMEOUT + 4
 _PAGE_BYTES = 256
 _SNAPSHOT_BYTES = 3 * _CONFIG_BYTES + _PAGE_BYTES
 _ANCHOR_ADDRESS = 0x0080
@@ -104,25 +106,41 @@ def _read_request(address: int) -> bytes:
     return b"\x00\xA1" + address.to_bytes(2, "big") + b"\x20\xA1\x00\x00\x20"
 
 
-def _latest_tail_addresses(prefix: bytes) -> tuple[int, ...]:
+def _validate_cursor(since_page: int | None, *, latest_page: bool) -> None:
+    if since_page is not None and (
+        not latest_page or type(since_page) is not int or not 1 <= since_page <= 255
+    ):
+        raise ProbeError("Invalid native resume page")
+
+
+def _latest_tail_addresses(prefix: bytes, since_page: int | None = None) -> tuple[int, ...]:
+    _validate_cursor(since_page, latest_page=True)
     try:
         page = inspect_config_prefix(prefix).active_page
     except ValueError as exc:
         raise ProbeError("Invalid configuration prefix; no data page selected") from exc
-    start = page * _PAGE_BYTES
-    return (_ANCHOR_ADDRESS, *range(start, start + _PAGE_BYTES, _CONFIG_BYTES), 0)
+    # A decrease could be a reset rather than rollover. Never walk around it.
+    first = min(page, since_page) if since_page is not None else page
+    return (_ANCHOR_ADDRESS, *range(first * _PAGE_BYTES, (page + 1) * _PAGE_BYTES, _CONFIG_BYTES), 0)
 
 
-def read_latest_page(transport: ConfigTransport) -> bytes:
-    """Read prefix, logger anchor, one active page, and the final prefix."""
+def read_latest_page(transport: ConfigTransport, *, since_page: int | None = None) -> bytes:
+    """Read through the active page, optionally starting at a previous native page."""
+    _validate_cursor(since_page, latest_page=True)
     if transport.profile != _PROFILE:
         raise ProfileError("HID profile does not match the audited FreeTec device")
-    deadline = monotonic() + _LATEST_IO_TIMEOUT
+    started = monotonic()
+    deadline = started + _LATEST_IO_TIMEOUT
     prefix = _read_block32(transport, _CONFIG_REQUEST, deadline)
     blocks = [prefix]
-    for address in _latest_tail_addresses(prefix):
+    addresses = _latest_tail_addresses(prefix, since_page)
+    extra_pages = (len(addresses) - 2) // (_PAGE_BYTES // _CONFIG_BYTES) - 1
+    if extra_pages:
+        deadline = started + min(_CATCHUP_IO_TIMEOUT, _LATEST_IO_TIMEOUT + extra_pages)
+    for address in addresses:
         _remaining_ms(deadline)
-        blocks.append(_read_block32(transport, _read_request(address), deadline))
+        block_deadline = min(deadline, monotonic() + _LATEST_IO_TIMEOUT) if extra_pages else deadline
+        blocks.append(_read_block32(transport, _read_request(address), block_deadline))
     if prefix[:8] != blocks[-1][:8]:
         raise ProbeError("Configuration header changed during the snapshot")
     return b"".join(blocks)
@@ -172,12 +190,14 @@ class _Overlapped(c.Structure):
 class _HidTransport:
     def __init__(
         self, windows: _WindowsHid, handle: int, profile: tuple[int, ...],
-        *, latest_page: bool = False,
+        *, latest_page: bool = False, since_page: int | None = None,
     ) -> None:
+        _validate_cursor(since_page, latest_page=latest_page)
         self.windows = windows
         self.handle = handle
         self.profile = profile
         self._latest_page = latest_page
+        self._since_page = since_page
         self._addresses = (0,)
         self._sent = 0
         self._pending = 0
@@ -207,11 +227,11 @@ class _HidTransport:
         if report[0] != 0:
             raise ProbeError("Unexpected HID input report framing")
         # Even a caller handing us a valid-looking A1 request cannot select a
-        # different page: the native handle's scope comes from its own reply.
+        # different range: the handle also checks its own reply and cursor.
         if self._latest_page and self._sent == 1:
             self._prefix.extend(report[1:])
             if not remaining:
-                self._addresses += _latest_tail_addresses(bytes(self._prefix))
+                self._addresses += _latest_tail_addresses(bytes(self._prefix), self._since_page)
                 self._prefix.clear()
         self._pending = remaining
         return report
@@ -346,9 +366,12 @@ class _WindowsHid:
             return self._profile(handle)
 
     @contextmanager
-    def open_transport(self, path: str, *, latest_page: bool = False) -> Iterator[_HidTransport]:
+    def open_transport(
+        self, path: str, *, latest_page: bool = False, since_page: int | None = None,
+    ) -> Iterator[_HidTransport]:
         with self._open(path, read_write=True) as handle:
-            yield _HidTransport(self, handle, self._profile(handle), latest_page=latest_page)
+            yield _HidTransport(self, handle, self._profile(handle),
+                                latest_page=latest_page, since_page=since_page)
 
     def transfer(self, handle: int, operation, buffer, deadline: float) -> None:
         """Run one report I/O, keeping all buffers alive through cancellation."""
@@ -390,15 +413,18 @@ class _WindowsHid:
             kernel.CloseHandle(event)
 
 
-def _collect_config(api: _WindowsHid, *, latest_page: bool = False) -> bytes:
+def _collect_config(
+    api: _WindowsHid, *, latest_page: bool = False, since_page: int | None = None,
+) -> bytes:
+    _validate_cursor(since_page, latest_page=latest_page)
     paths = list(api.candidate_paths())
     if len(paths) != 1:
         raise ProfileError("Expected exactly one matching FreeTec HID interface")
     path = paths[0]
     if api.profile_by_path(path) != _PROFILE:
         raise ProfileError("HID collection capabilities do not match")
-    with api.open_transport(path, latest_page=latest_page) as transport:
-        return read_latest_page(transport) if latest_page else read_config32(transport)
+    with api.open_transport(path, latest_page=latest_page, since_page=since_page) as transport:
+        return read_latest_page(transport, since_page=since_page) if latest_page else read_config32(transport)
 
 
 def _safe_output(path: Path) -> Path:
@@ -414,14 +440,14 @@ def _safe_output(path: Path) -> Path:
     return directory / path.name
 
 
-def _worker(output: Path, *, latest_page: bool = False) -> int:
+def _worker(output: Path, *, latest_page: bool = False, since_page: int | None = None) -> int:
     try:
         stage = _safe_output(output)
         if stage.name != _STAGE_NAME or not stage.parent.name.startswith(_STAGE_PREFIX):
             raise ProbeError("Worker requires a private staging file")
         if os.path.lexists(stage):
             raise FileExistsError
-        payload = _collect_config(_WindowsHid(), latest_page=latest_page)
+        payload = _collect_config(_WindowsHid(), latest_page=latest_page, since_page=since_page)
         with stage.open("xb") as file:
             file.write(payload)
         return 0
@@ -435,7 +461,8 @@ def _worker(output: Path, *, latest_page: bool = False) -> int:
         return 6
 
 
-def _capture(output: Path, *, latest_page: bool = False) -> bytes:
+def _capture(output: Path, *, latest_page: bool = False, since_page: int | None = None) -> bytes:
+    _validate_cursor(since_page, latest_page=latest_page)
     output = _safe_output(output)
     if os.path.lexists(output):
         raise FileExistsError
@@ -449,6 +476,10 @@ def _capture(output: Path, *, latest_page: bool = False) -> bytes:
             command.append("--latest-page")
         timeout = _LATEST_WORKER_TIMEOUT if latest_page else _WORKER_TIMEOUT
         expected_bytes = _SNAPSHOT_BYTES if latest_page else _CONFIG_BYTES
+        if since_page is not None:
+            command.extend(["--_since-page", str(since_page)])
+            timeout = _CATCHUP_WORKER_TIMEOUT
+            expected_bytes += (255 - since_page) * _PAGE_BYTES
         child = subprocess.Popen(
             command, cwd=_OPS_ROOT.parent, stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
@@ -477,6 +508,11 @@ def _capture(output: Path, *, latest_page: bool = False) -> bytes:
             raise ProbeError("HID worker failed; check that the logger is present and not in use")
         with stage.open("rb") as file:
             payload = file.read(expected_bytes + 1)
+        if since_page is not None:
+            addresses = _latest_tail_addresses(payload[:_CONFIG_BYTES], since_page)
+            expected_bytes = (1 + len(addresses)) * _CONFIG_BYTES
+            if payload[:8] != payload[-32:-24]:
+                raise ProbeError("Configuration header changed during the snapshot")
         if len(payload) != expected_bytes:
             raise ProbeError(f"HID worker did not produce exactly {expected_bytes} bytes")
         # No copying into the final path: a hard link on the same volume is
@@ -495,12 +531,15 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="Also read the logger anchor and one active measurement page (352-byte snapshot)",
     )
     parser.add_argument("--_worker", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--_since-page", type=int, help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
+    if args._since_page is not None and not (args._worker and args.latest_page):
+        parser.error("A resume page is valid only for a native snapshot worker.")
     if sys.platform != "win32":
         print("Probe failed: Windows is required", file=sys.stderr)
         return 1
     if args._worker:
-        return _worker(args.output, latest_page=args.latest_page)
+        return _worker(args.output, latest_page=args.latest_page, since_page=args._since_page)
     try:
         payload = _capture(args.output, latest_page=args.latest_page)
     except FileExistsError:

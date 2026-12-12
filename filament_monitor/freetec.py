@@ -72,17 +72,30 @@ class LatestSnapshot:
 
 def inspect_latest_snapshot(payload: bytes) -> LatestSnapshot:
     """Decode a bounded prefix/anchor/page/prefix bundle without clock guesses."""
-    from datetime import datetime
-
     if len(payload) != 352:
         raise ValueError("latest-page snapshot must contain exactly 352 bytes")
-    prefix, anchor, page, final_prefix = (
-        payload[:32], payload[32:64], payload[64:320], payload[320:],
-    )
+    return inspect_native_snapshot(payload)[0]
+
+
+def inspect_native_snapshot(payload: bytes) -> tuple[LatestSnapshot, ...]:
+    """Decode consecutive pages ending at the reported active page, without wrapping.
+
+    All pages share the actual device configuration. Page numbers come from the
+    records' physical addresses; only the last page may be empty or partial.
+    """
+    from datetime import datetime
+
+    count, remainder = divmod(len(payload) - 96, 256)
+    if remainder or not 1 <= count <= 255:
+        raise ValueError("invalid native snapshot length")
+    prefix, anchor, final_prefix = payload[:32], payload[32:64], payload[-32:]
     config = inspect_config_prefix(prefix)
     inspect_config_prefix(final_prefix)
     if prefix[:8] != final_prefix[:8]:
         raise ValueError("logger state changed during the bounded snapshot")
+    first_page = config.active_page - count + 1
+    if first_page < 1:
+        raise ValueError("native page range crosses the configuration block")
     start_address = int.from_bytes(anchor[:2], "big")
     logger_start_local = None
     if start_address == 65535:
@@ -96,6 +109,17 @@ def inspect_latest_snapshot(payload: bytes) -> LatestSnapshot:
             ).isoformat()
         except ValueError as exc:
             raise ValueError("invalid logger-local start time") from exc
+    pages = []
+    for index in range(count):
+        begin = 64 + index * 256
+        records = _decode_page(payload[begin:begin + 256], first_page + index)
+        if index < count - 1 and len(records) != 64:
+            raise ValueError("incomplete page before the active page")
+        pages.append(LatestSnapshot(config, start_address, logger_start_local, records))
+    return tuple(pages)
+
+
+def _decode_page(page: bytes, number: int) -> tuple[StoredRecord, ...]:
     records = []
     for offset in range(0, 256, 4):
         decoded = decode_record(page[offset:offset+4])
@@ -103,6 +127,6 @@ def inspect_latest_snapshot(payload: bytes) -> LatestSnapshot:
             break
         temperature, humidity, interval = decoded
         records.append(StoredRecord(
-            config.active_page * 256 + offset, temperature, humidity, interval,
+            number * 256 + offset, temperature, humidity, interval,
         ))
-    return LatestSnapshot(config, start_address, logger_start_local, tuple(records))
+    return tuple(records)

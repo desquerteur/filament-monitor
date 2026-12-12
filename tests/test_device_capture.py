@@ -3,9 +3,10 @@ import io
 import json
 import tempfile
 import unittest
-from contextlib import closing, redirect_stderr, redirect_stdout
+from contextlib import closing, nullcontext, redirect_stderr, redirect_stdout
 from pathlib import Path
 from threading import Thread
+from types import SimpleNamespace
 from unittest.mock import patch
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
@@ -183,7 +184,7 @@ class DeviceSnapshotTests(unittest.TestCase):
         ops_root = self.root / "ops"
         payload = fixture()
 
-        def fake_probe(path, *, latest_page):
+        def fake_probe(path, *, latest_page, since_page):
             self.assertTrue(latest_page)
             self.assertEqual(path.parent, ops_root / "captures")
             self.assertEqual(path.suffix, ".bin")
@@ -202,6 +203,86 @@ class DeviceSnapshotTests(unittest.TestCase):
         self.assertEqual(snapshot["provenance"], "native_usb_capture")
         self.assertTrue(snapshot["observed_at"].endswith("+00:00"))
         self.assertNotIn(raw_file.name, json.dumps(snapshot))
+
+    def test_native_capture_passes_the_stored_resume_page_to_the_bounded_worker(self):
+        with patch.object(usb_probe, "_OPS_ROOT", self.root / "ops"), patch.object(
+            self.store, "usb_resume_page", return_value=82, create=True,
+        ), patch.object(usb_probe, "_capture", return_value=fixture()) as probe:
+            device_capture.capture_once(self.store)
+        self.assertEqual(probe.call_args.kwargs, {"latest_page": True, "since_page": 82})
+
+    def test_reset_hold_discards_only_its_rejected_raw_capture(self):
+        root = self.root / "ops"
+        captures = root / "captures"
+        captures.mkdir(parents=True)
+        backup = captures / "previous.bin"
+        backup.write_bytes(b"untouched")
+        with closing(self.store.connect()) as conn, conn:
+            conn.execute("INSERT INTO usb_reset VALUES (1,82,2,1)")
+
+        def fake_probe(path, **kwargs):
+            self.assertIsNone(kwargs["since_page"])
+            path.write_bytes(fixture())
+            return fixture()
+
+        with patch.object(usb_probe, "_OPS_ROOT", root), patch.object(
+            usb_probe, "_capture", side_effect=fake_probe,
+        ), self.assertRaisesRegex(device_capture.CaptureError, "Waiting for physical reset"):
+            device_capture.capture_once(self.store)
+        self.assertEqual(list(captures.iterdir()), [backup])
+        self.assertEqual(backup.read_bytes(), b"untouched")
+        self.assertIsNone(self.store.usb_snapshot()["snapshot"])
+        self.assertTrue(self.store.awaiting_reset())
+
+    def test_disconnect_resume_routes_all_blocks_and_saves_new_suffix_once(self):
+        # Use the real worker, transport guard, decoder and database. Substitute
+        # only the child-process boundary and the Windows kernel I/O calls.
+        last = fixture(2)
+        next_prefix = last[:2] + bytes([84]) + last[3:32]
+        completed = last[64:72] + last[64:68] * 62
+        bundle = next_prefix + last[32:64] + completed * 2 + last[64:320] + next_prefix
+        repeated = next_prefix + last[32:320] + next_prefix
+        self.store.add_usb_snapshot(last, observed_at="2001-01-01T00:00:00Z", provenance="native_usb_capture")
+        requests = []
+        captures = iter((bundle, repeated))
+
+        def worker(command, **kwargs):
+            cursor = int(command[command.index("--_since-page") + 1])
+            stage = Path(command[command.index("--output") + 1])
+            payload = next(captures)
+            reports = iter(payload[i:i + 8] for i in range(0, len(payload), 8))
+
+            def transfer(handle, operation, buffer, deadline):
+                if operation == "read":
+                    buffer.raw = b"\x00" + next(reports)
+                else:
+                    requests.append(buffer.raw)
+
+            def open_transport(path, *, latest_page, since_page):
+                return nullcontext(usb_probe._HidTransport(
+                    api, 42, usb_probe._PROFILE, latest_page=latest_page, since_page=since_page,
+                ))
+
+            api = SimpleNamespace(
+                kernel=SimpleNamespace(WriteFile="write", ReadFile="read"), transfer=transfer,
+                candidate_paths=lambda: iter(["fake"]), profile_by_path=lambda path: usb_probe._PROFILE,
+                open_transport=open_transport,
+            )
+            with patch.object(usb_probe, "_WindowsHid", return_value=api):
+                code = usb_probe._worker(stage, latest_page=True, since_page=cursor)
+            return SimpleNamespace(wait=lambda timeout: code)
+
+        with patch.object(usb_probe, "_OPS_ROOT", self.root / "ops"), patch.object(
+            usb_probe.subprocess, "Popen", side_effect=worker,
+        ):
+            observed, _ = device_capture.capture_once(self.store)
+            device_capture.capture_once(self.store)
+        self.assertEqual(len(requests), 27 + 11)
+        self.assertTrue(all(report[1] == 0xA1 for report in requests))
+        observations = self.store.usb_observations()["observations"]
+        self.assertEqual([r["address"] for r in observations], list(range(0x5208, 0x5408, 4)))
+        self.assertEqual({r["first_observed_at"] for r in observations}, {observed})
+        self.assertTrue(all(r["recorded_at"] is None for r in observations))
 
     def test_collector_failure_logs_safely_and_preserves_a_good_snapshot(self):
         self.import_file(fixture())

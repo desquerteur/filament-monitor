@@ -1,0 +1,79 @@
+# FreeTec Monitor for Windows
+
+## Install or update
+
+Use the **x64 Setup EXE** and matching `.sha256` file from the same authorized
+release, not a source archive. The installer is unsigned. Verify the SHA-256
+against the trusted release before running it. Do not disable Windows security
+checks. The target is Windows 10/11 x64 with Chrome or Edge already installed.
+There is no system Python, Git, driver installer or network requirement for setup.
+
+1. Close the monitor and stop any separate command-line collector.
+2. Run `FreeTec-Monitor-1.0.0-x64-Setup.exe` as the current user. Setup places
+   the program in `%LOCALAPPDATA%\Programs\FreeTec Monitor`.
+3. Open **FreeTec Monitor** from the Start menu or desktop. The app uses
+   a separate browser profile and a local dashboard on port 8766. Opening
+   a second shortcut asks the existing window to come forward.
+4. Close the window to stop polling. Allow an active USB read to finish
+   before updating. Setup does not launch the monitor, install a service,
+   create a scheduled task or add a login startup entry.
+
+For silent installation in PowerShell, from the download directory:
+
+```powershell
+$file = '.\FreeTec-Monitor-1.0.0-x64-Setup.exe'
+$expected = (Get-Content "$file.sha256" -Raw).Split(' ')[0]
+if ((Get-FileHash $file -Algorithm SHA256).Hash -ne $expected) { throw 'Checksum mismatch.' }
+$p = Start-Process $file -ArgumentList '/S' -Wait -PassThru
+if ($p.ExitCode -ne 0) { throw "Setup failed: $($p.ExitCode)" }
+```
+
+## Uninstall and retained data
+
+Use **Settings → Apps → Installed apps → FreeTec Monitor → Uninstall**.
+The uninstaller removes the bundled program, not the logger's memory,
+the database and browser profile in `%LOCALAPPDATA%\FilamentMonitor`, or
+raw captures in the installation's `ops\` folder. A checkout's separate
+`ops\` folder is never packaged or migrated. The installed and development
+apps use the same per-user database and collector lock. Uninstalling or
+reinstalling is **not** a recording reset.
+
+If an existing development shortcut was replaced on first install, setup
+keeps it in `previous-Desktop.lnk` or `previous-Programs.lnk` in the
+installation directory. Uninstall restores it if the installed shortcut
+still has its original write time. A modified link or a retained backup
+may need manual review. The development-only `Install-FreeTec.ps1`
+creates links into a checkout; it does not install this release.
+
+## Build and verify
+
+From the repository root on x64 Windows with PowerShell 7, close the monitor and run:
+
+```powershell
+pwsh -NoProfile -File tools/windows/Build-Installer.ps1 -Test
+```
+
+The version comes from `pyproject.toml`. The build reads the allowlisted
+application modules and dashboard assets directly from the working tree;
+no developer data or previous installation is copied. Update the allowlist
+when adding runtime files. Build from the reviewed release revision and
+publish both generated files in `dist\` together. Rebuild whenever the
+source changes; the installed snapshot does not follow a checkout.
+
+The first build downloads the [CPython 3.14.11 embeddable x64 distribution](https://www.python.org/downloads/release/python-31411/)
+and [NSIS 3.11 portable ZIP](https://sourceforge.net/projects/nsis/files/NSIS%203/3.11/).
+Both archives are cached in `build\installer` and SHA-256 checked on
+each build. No compiler is installed globally. The Python license ships
+in `runtime\LICENSE.txt`. An isolated `python314._pth` locates the packaged
+modules independently of the current directory and system packages. The
+windowed interpreter can also spawn the bounded USB worker via
+`sys.executable -E -S -m filament_monitor.usb_probe`.
+
+`-Test` first compiles a separate installer with redirected temporary
+install and shortcut directories and a unique test key under HKCU. It checks
+install, version, both shortcuts, reinstall, SQLite and desktop imports,
+an invalid worker output rejected before HID access, uninstall, restoration
+of a prior link and preservation of a dummy capture. It does not open a
+monitor window or read the logger. Before release, separately verify the
+actual installed shortcut, single-instance behavior, USB capture, saved
+history without the logger and shutdown on the target PC.

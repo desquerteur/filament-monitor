@@ -1,7 +1,9 @@
-"""Read-only loopback HTTP API. This is not a LAN or production server."""
+"""Desktop-scoped loopback HTTP API. This is not a LAN or production server."""
 import io
 import json
 import mimetypes
+import secrets
+import threading
 import socket
 import sqlite3
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -15,6 +17,9 @@ def make_server(store: Store, *, host="127.0.0.1", port=8766, web_root=None, col
     if host not in ("127.0.0.1", "localhost"):
         raise ValueError("only IPv4 loopback binding is supported")
     root = Path(web_root or Path(__file__).resolve().parent.parent / "web").resolve()
+
+    mutation = threading.Lock()
+    token = secrets.token_urlsafe(32) if callable(getattr(collection, "clear", None)) else None
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, format, *args):
@@ -96,6 +101,8 @@ def make_server(store: Store, *, host="127.0.0.1", port=8766, web_root=None, col
                                "label_model": "FreeTec NC7004-675",
                                "acquisition_verified": False},
                     "collection": collection.status if collection else None,
+                    "awaiting_reset": store.awaiting_reset(),
+                    **({"clear_token": token} if token and not self.headers.get("X-FreeTec-Bridge") else {}),
                     "hardware_verified": False, "mode": "local-only",
                     "live_readings": store.stats(kind="live")["count"],
                     "demo_readings": store.stats(kind="demo")["count"],
@@ -112,7 +119,45 @@ def make_server(store: Store, *, host="127.0.0.1", port=8766, web_root=None, col
                 self.send_bytes(200, stream.getvalue().encode("utf-8"), "text/csv; charset=utf-8")
 
         def do_POST(self):
-            self.json(405, {"error": "read-only API"})
+            nonlocal token
+            if self.command != "POST" or self.path != "/api/clear-usb" or not token:
+                self.json(405, {"error": "read-only API"})
+                return
+            host = self.headers.get("Host")
+            port = self.server.server_address[1]
+            if (host not in (f"127.0.0.1:{port}", f"localhost:{port}")
+                    or self.headers.get_all("Origin") != ["http://" + host]
+                    or self.headers.get_all("Host") != [host]
+                    or self.headers.get("Transfer-Encoding")
+                    or self.headers.get_content_type() != "application/json"):
+                self.json(403, {"error": "Local confirmation required."})
+                return
+            try:
+                self.connection.settimeout(4)
+                size = int(self.headers.get("Content-Length", "0"))
+                if not 1 <= size <= 128 or len(self.headers.get_all("Content-Length")) != 1:
+                    raise ValueError
+                data = self.rfile.read(size)
+                if len(data) != size or json.loads(data) != {"confirm": "CLEAR USB HISTORY"}:
+                    raise ValueError
+            except (ValueError, OSError):
+                self.json(400, {"error": "Explicit USB history confirmation required."})
+                return
+            with mutation:
+                supplied = self.headers.get("X-FreeTec-Token", "")
+                if not supplied.isascii() or not secrets.compare_digest(supplied, token):
+                    self.json(403, {"error": "Refresh the app and confirm again."})
+                    return
+                try:
+                    removed = collection.clear(store)
+                except RuntimeError as exc:
+                    self.json(409, {"error": str(exc)})
+                    return
+                except sqlite3.Error:
+                    self.json(500, {"error": "Could not clear the local database."})
+                    return
+                token = secrets.token_urlsafe(32)
+            self.json(200, {"cleared": removed, "device_erased": False})
 
         do_PUT = do_POST
         do_PATCH = do_POST

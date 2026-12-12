@@ -121,7 +121,7 @@ JSONL exports one sanitized API-style envelope per capture, oldest host observat
 
 `GET /api/usb-snapshot` is read-only and accepts no query parameters. Its envelope contains:
 
-- `source: "FreeTec USB stored records"`, `latestpage_only: true`, `recorded_at_known: false`, `timestamp_basis: "host_capture_time_only"`.
+- `source: "FreeTec USB stored records"`, `latestpage_only: true` (false when `snapshot.catchup_records` contains earlier-page additions), `recorded_at_known: false`, `timestamp_basis: "host_capture_time_only"`.
 - `snapshot: null` when absent; otherwise host `observed_at`, hash, provenance, transport-verification-at-capture flag, selected page, configured interval, whether records changed, sanitized records and metrics.
 - Records: `address`, `temperature_c`, `humidity_rh` (0–100 **percent RH**), `interval_seconds`, `recorded_at: null`.
 - Metrics: `count` and per-channel `min/max/average`, over only that selected page.
@@ -139,11 +139,11 @@ The real Android test used a temporary ADB USB reverse mapping from phone port 8
 
 ## Interactive USB observation graphs
 
-The USB panel has two views: selected-page stored records (exact values by record index, original sample times unknown), and confirmed additions first observed by this PC. Hover/tap a graph or use its keyboard-accessible selector for exact values and UTC capture bounds. Multiple records may share a PC capture time. The comparison chart shows local PC time, with the selected observation window in UTC. Choose 1h, 6h or 24h ending at the last addition, Recent for up to 2,000 additions from the last 2,049 captures, or USB page for the latest stored page in address order. Statistics follow the selection. Gaps over three minutes break the traces. When the latest native page has records but no recent additions, the default switches to the page. CSV stays collapsed.
+The USB panel has two views: selected-page stored records (exact values by record index, original sample times unknown), and confirmed additions first observed by this PC. Hover/tap a graph or use its keyboard-accessible selector for exact values and UTC capture bounds. Multiple records may share a PC capture time. The comparison chart shows local PC time, with the selected observation window in UTC. Choose 1h, 6h or 24h ending at the current PC time, Recent for up to 2,000 additions from the last 2,049 captures, or USB page for the latest stored page in address order. Statistics follow the selection. Gaps over three minutes break the traces. When the latest native page has records but no recent additions, the default switches to the page. CSV stays collapsed.
 
 The desktop shortcut launches a dedicated app window using the installed browser. The desktop server adds a collection field to /api/status (checking, waiting or captured); the plain server returns null. This reports capture attempts, not continuous connectivity. The legacy device fields remain unverified. The desktop and CLI share a Windows collector lease. If the port or collector is busy, close the previous monitor before opening another.
 
-`GET /api/usb-observations?limit=500` derives additions only from adjacent, actual native captures on the same page with an unchanged stored prefix. It excludes operator imports, initial-page baselines and uncertain page transitions. The displayed previous/first capture window describes PC observations, **not a proven sensor sampling interval**. The first-observed time is the completing capture's PC time; it is never written to the logger. Keep the collector running and the PC clock accurate for a useful future observation timeline. Disconnects, clock jumps, page transitions or missed captures can leave gaps. This is deliberately incomplete rather than fabricated history.
+`GET /api/usb-observations?limit=500` derives additions from adjacent native captures with a matching prefix, validated forward catch-ups and the first additions after clearing. It excludes operator imports, initial-page baselines and uncertain page transitions. The displayed previous/first capture window describes PC observations, **not a proven sensor sampling interval**. The first-observed time is the completing capture's PC time; it is never written to the logger. Keep the collector running and the PC clock accurate for a useful future observation timeline. Disconnects, clock jumps, page transitions or missed captures can leave gaps. This is deliberately incomplete rather than fabricated history.
 
 ## Retention: device versus application
 
@@ -162,3 +162,41 @@ pwsh -NoProfile -File tools/windows/Stop-WifiBridge.ps1
 ```
 
 The helper requires a locally prepared TLS certificate matching the PC address, private key and current-user DPAPI-protected password under ignored `ops/lan/`. It does not silently generate an unauthenticated service, change network category, open firewall/router ports, configure Tailscale or install a CA. Certificate expiry/address changes require renewed pairing. Credentials are in the secrets catalog, never in the repository or URL. With the prepared interface the URL is printed by the helper. A self-signed certificate requires deliberate fingerprint verification before trusting it; do not disable certificate checks globally. An unreachable phone may require a narrowly scoped Private-profile firewall exception; this has not been added automatically. Physical phone-over-Wi-Fi validation is pending phone reconnection. Stop only the bridge to retain the wired monitor.
+
+
+## Clearing history and battery logging
+
+**PC only.** In the installed desktop dashboard, choose **Clear PC USB history…**.
+Cancel leaves data untouched. **Delete PC history** permanently removes all
+USB snapshots (including file imports) and their derived observations from
+this database, not just the visible range. The poller and clear operation
+share a lock: a busy read can require a retry. The app remembers the last
+native page and slot to exclude the already-seen prefix on subsequent reads.
+Newly discovered records may predate the click if the device was offline.
+There is no automatic raw-file reimport. Manually importing an old file or
+restoring an old database can restore old data. CSV datasets, exports, raw
+captures, backups and the physical device are untouched.
+
+**Device only.** Back up wanted data first. For the verified original black
+FreeTec, disconnect USB, remove the battery and reinsert it while holding
+**SET**. This destroys stored device readings, including anything not yet
+copied. See the [manufacturer FAQ dated 2 March 2010](https://www.free-tec.de/USB-Temperatur-REF-70043-919.shtml).
+There is no USB erase operation in this app. If a hardware-reset hold is
+active, replug after the reset. A native, non-full mirrored page pointer
+below the old page, with a continuous read from page one, releases the hold.
+A file import, normal rollover with a full indicator or old page cannot
+release it. The hold is a recovery safeguard, not part of ordinary PC clear.
+
+**Battery check.** With a working battery installed, disconnect the logger
+for several logging intervals. Reconnect and open the monitor. Compare the
+new stored slots against the last USB read before disconnection. For a fresh
+reset, check that more records exist than could have accrued since reconnect.
+The PC is not collecting while disconnected. A forward jump fetches the
+previous page through the current one and removes overlapping records.
+A newly installed database with no previous cursor starts at the active
+page. A decreasing pointer is not proof of wrap; the app does not traverse
+unconfirmed older pages. A catch-up may take up to 124 seconds. The earlier
+pages from that read are shown separately; they remain in the JSONL export
+after the next poll. All additions from a batch share the same first-seen
+time, **not** a reconstructed measurement time. Full-memory overwrite behavior
+is unverified. Do not rely on unlimited retention.

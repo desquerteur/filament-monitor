@@ -2,7 +2,7 @@
 
 ## Current boundary
 
-The monitor runs on loopback only. Its HTTP API reads local data; CSV import is a separate CLI action. No device driver, USB command, firmware write, Wi-Fi provisioning, firewall exception, cloud account or autostart is required. Do not expose this development server through a reverse proxy or router port forwarding. A mobile-shaped page is not remote phone access.
+The monitor runs on loopback only. The standalone server and WLAN bridge are read-only. Only the desktop poller enables local POST /api/clear-usb: exact loopback Host and matching Origin, JSON confirmation, a rotating per-process token and a serialized capture/clear operation are required. The WLAN bridge does not receive that token. This deletes database USB history only; CSV import is a separate CLI action. No replacement driver, USB configuration change, firmware write, Wi-Fi provisioning, firewall exception, cloud account or autostart is required. Do not expose this development server through a reverse proxy or router port forwarding. A mobile-shaped page is not remote phone access.
 
 Live and demo datasets remain separate. `live` means user-labelled measurement provenance, not proof that the application read or verified a physical sensor. Preserve the original export, source timezone and conversion decisions. Synthetic values must stay `demo`; never relabel them to make hardware appear operational.
 

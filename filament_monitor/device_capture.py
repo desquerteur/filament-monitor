@@ -40,8 +40,17 @@ def capture_once(store: Store) -> tuple[str, int]:
         if not directory.resolve().is_relative_to(usb_probe._OPS_ROOT):
             raise CaptureError("Capture directory is outside the local ops folder.")
         directory.mkdir(parents=True, exist_ok=True)
-        payload = usb_probe._capture(directory / filename, latest_page=True)
+        since_page = getattr(store, "usb_resume_page", lambda: None)()
+        payload = usb_probe._capture(directory / filename, latest_page=True, since_page=since_page)
+        # After a long battery test the first page may already be full.
+        # Only expand a pending-reset read for a non-full, mirrored pointer.
+        if (since_page is None and 1 < payload[2] == payload[3] < 255
+                and getattr(store, "awaiting_reset", lambda: False)()):
+            (directory / filename).unlink(missing_ok=True)
+            payload = usb_probe._capture(directory / filename, latest_page=True, since_page=1)
         observed_at = datetime.now(UTC).isoformat(timespec="microseconds")
+    except (sqlite3.Error, ValueError):
+        raise CaptureError("Could not read the previous native capture position.") from None
     except usb_probe.ProfileError:
         raise CaptureError("No unique matching FreeTec USB logger was available.") from None
     except usb_probe.ProbeTimeout:
@@ -57,7 +66,15 @@ def capture_once(store: Store) -> tuple[str, int]:
             payload, observed_at=observed_at, provenance="native_usb_capture",
         )
     except ValueError:
-        raise CaptureError("Captured bytes did not decode as a valid latest-page snapshot.") from None
+        try:
+            if getattr(store, "awaiting_reset", lambda: False)():
+                # This is the unique file just published by our worker, never
+                # a retained backup or an operator-imported capture.
+                (directory / filename).unlink(missing_ok=True)
+                raise CaptureError("Waiting for physical reset to page one.") from None
+        except (OSError, sqlite3.Error):
+            raise CaptureError("Could not verify or remove the rejected capture.") from None
+        raise CaptureError("Captured bytes did not decode as a valid native snapshot.") from None
     except (OSError, sqlite3.Error):
         raise CaptureError("Could not save the decoded snapshot to the local database.") from None
     return observed_at, count

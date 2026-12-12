@@ -3,6 +3,27 @@ from filament_monitor.freetec import inspect_latest_snapshot
 
 
 class LatestSnapshotTests(unittest.TestCase):
+    def test_native_forward_pages_preserve_addresses_and_unknown_times(self):
+        from filament_monitor.freetec import inspect_native_snapshot
+        last = self.fixture()
+        full = last[64:68] * 64
+        payload = last[:64] + full * 2 + last[64:]
+        pages = inspect_native_snapshot(payload)
+        self.assertEqual([len(page.records) for page in pages], [64, 64, 2])
+        self.assertEqual([page.records[0].address for page in pages], [0x5000, 0x5100, 0x5200])
+        self.assertEqual(pages[-1], inspect_latest_snapshot(last))
+        self.assertTrue(all(not page.measurement_timestamps_verified for page in pages))
+        with self.assertRaises(ValueError):
+            inspect_latest_snapshot(payload)
+
+    def test_native_rejects_missing_slots_invalid_lengths_and_underflow(self):
+        from filament_monitor.freetec import inspect_native_snapshot
+        last = self.fixture()
+        full = last[64:68] * 64
+        for middle in (full[:-1], full + b"x", full * 82, last[64:320], full[:-4] + b"\xff" * 4):
+            with self.subTest(length=len(middle)), self.assertRaises(ValueError):
+                inspect_native_snapshot(last[:64] + middle + last[64:])
+
     def fixture(self):
         prefix = bytearray(32)
         prefix[:8] = bytes([255, 1, 82, 255, 0, 255, 1, 5])

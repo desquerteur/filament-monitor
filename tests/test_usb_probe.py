@@ -73,6 +73,30 @@ class ProtocolTests(unittest.TestCase):
 
 
 class LatestPageTests(unittest.TestCase):
+    def test_resume_reads_only_forward_contiguous_pages_with_a1(self):
+        for start, active in ((1, 3), (253, 255), (1, 255), (255, 1), (75, 75)):
+            with self.subTest(start=start, active=active):
+                prefix = config_prefix(active)
+                first = min(start, active)
+                payload = prefix + bytes(32 + (active - first + 1) * 256) + prefix
+                transport = FakeTransport(input_reports(payload))
+                with patch.object(usb_probe, "monotonic", return_value=100):
+                    self.assertEqual(usb_probe.read_latest_page(transport, since_page=start), payload)
+                expected = [0, 128, *range(first * 256, (active + 1) * 256, 32), 0]
+                self.assertEqual([call[1] for call in transport.calls if call[0] == "write"], [
+                    bytes.fromhex(f"00 A1 {address:04x} 20 A1 00 00 20") for address in expected
+                ])
+                self.assertLessEqual(max(call[-1] for call in transport.calls), 220)
+                if first == active:
+                    self.assertEqual({call[-1] for call in transport.calls}, {112})
+
+    def test_bad_cursor_never_sends(self):
+        for page in (False, 0, 256, "1", 2.5):
+            transport = FakeTransport([])
+            with self.subTest(page=page), self.assertRaises(usb_probe.ProbeError):
+                usb_probe.read_latest_page(transport, since_page=page)
+            self.assertEqual(transport.calls, [])
+
     def test_nonzero_requests_match_literal_audited_framing(self):
         for address, expected in (
             (0x0080, "00 A1 00 80 20 A1 00 00 20"),
@@ -163,7 +187,7 @@ class WorkerBoundaryTests(unittest.TestCase):
         api = SimpleNamespace(
             candidate_paths=lambda: iter(["first"]),
             profile_by_path=lambda path: profile,
-            open_transport=lambda path, *, latest_page: nullcontext(transport),
+            open_transport=lambda path, *, latest_page, since_page: nullcontext(transport),
         )
         with self.assertRaises(usb_probe.ProfileError):
             usb_probe._collect_config(api)
@@ -288,6 +312,24 @@ class CaptureTests(unittest.TestCase):
         worker.assert_not_called()
         self.assertEqual(self.output.read_bytes(), b"retain me")
 
+    def test_resume_worker_publishes_only_the_range_selected_by_its_prefix(self):
+        prefix = config_prefix(4)
+        expected = prefix + bytes(32 + 3 * 256) + prefix
+        for payload in (expected[:-256], expected + bytes(256), expected[:-32] + config_prefix(5), expected):
+            def worker(command, **kwargs):
+                self.assertEqual(command[command.index("--_since-page") + 1], "2")
+                self.assertIn("--latest-page", command)
+                Path(command[command.index("--output") + 1]).write_bytes(payload)
+                return SimpleNamespace(wait=lambda timeout: 0)
+
+            with self.subTest(size=len(payload)), patch.object(subprocess, "Popen", side_effect=worker):
+                if payload == expected:
+                    self.assertEqual(usb_probe._capture(self.output, latest_page=True, since_page=2), expected)
+                else:
+                    with self.assertRaises(usb_probe.ProbeError):
+                        usb_probe._capture(self.output, latest_page=True, since_page=2)
+                    self.assertFalse(self.output.exists())
+
     def test_refuses_unignored_location_before_launch(self):
         with patch.object(subprocess, "Popen") as worker:
             with self.assertRaises(usb_probe.ProbeError):
@@ -362,7 +404,7 @@ class CaptureTests(unittest.TestCase):
         api = SimpleNamespace(
             candidate_paths=lambda: iter(["first"]),
             profile_by_path=lambda path: transport.profile,
-            open_transport=lambda path, *, latest_page: nullcontext(transport),
+            open_transport=lambda path, *, latest_page, since_page: nullcontext(transport),
         )
 
         def worker(command, **kwargs):

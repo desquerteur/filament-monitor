@@ -63,3 +63,27 @@ ADB mappings were gone after disconnect. Chrome first-run setup was completed si
 80 Python tests passed, including adjacent-native-capture observation fixtures and nine TLS bridge tests. Isolated Chromium checks covered exact values/capture bounds, coincident X selection, hover, keyboard/mobile tap, 320/375/768/1280 px layouts, stale/error recovery, empty-state behavior and USB/CSV separation. A live read-only Chromium check of the running localhost dashboard rendered two graphs and 107 confirmed additions with explicit unknown original times, without JavaScript errors. Private measurement values were not copied into Git.
 
 The combined monitor was safely restarted against its existing database to load the new endpoint; history was preserved and collection resumed without device-setting writes. The independent private-IP TLS proxy was started, but the phone disconnected before physical wireless verification. No phone Wi-Fi success or native radio capability is claimed. Native full-memory oldest-record overwrite remains unverified; selected-page rollover and application retention are separate facts.
+
+## Desktop 1.0.0
+
+Playwright checked all five range controls on a private archive copy and a
+synthetic boundary fixture at 320, 390, 781 and 1160 px. The 6h and 24h
+windows can contain identical observations but now retain different time
+axes. Run `node tests/web_history.cjs` with Playwright Chromium installed.
+The test never starts a hardware collector. It covers cancellation, busy
+retry, successful repeated clear, CSV isolation, reset hold and batch display.
+
+An isolated copy of a previous native page baseline was compared against
+the connected physical logger on the following page. A bounded USB read
+recovered a completed page plus the current partial page without writing
+to the production archive. This is a retrieval check, **not** proof of
+battery logging or full-memory overwrite. See [usage](usage.md) for the
+separate physical test and [installer checks](installer.md) for packaging.
+
+The 1.0.0 Windows build passed 95 Python tests and six Windows helper checks.
+The installed Python runtime loaded the packaged dashboard with a temporary
+archive and no running collector. Both the archive and synthetic Playwright
+runs passed again with that runtime. The installed worker also retrieved real
+data across a page transition into a temporary database. The production reset
+hold rejected the old page as intended. A second shortcut reused the original
+window, and closing it released port 8766. No sensor data is bundled.
