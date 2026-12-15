@@ -87,3 +87,21 @@ runs passed again with that runtime. The installed worker also retrieved real
 data across a page transition into a temporary database. The production reset
 hold rejected the old page as intended. A second shortcut reused the original
 window, and closing it released port 8766. No sensor data is bundled.
+
+## Desktop 1.0.1 — offline time estimates
+
+A real USB removal and return about 114 minutes apart were matched to the
+surrounding native reads by checking Windows device events, capture digests
+and adjacent records. The next read included 116 new contiguous one-minute
+slots across three pages. The extra slots are consistent with time between
+the USB reads and the unplug/replug events. The old chart gave all 116 a
+single x-coordinate. Replaying a private copy now yields 116 distinct estimates
+at one-minute spacing, 114 inside the disconnect. The first and last estimates
+inside the gap were about 32 and 29 seconds from its edges. This checks cadence
+and wall-clock alignment, not an independent reference clock in the sensor.
+
+99 Python tests and six Windows helper checks passed. Browser checks on a
+fixture and the real archive covered all five ranges at four widths, estimate
+labels, separate PC times and cursor movement. The fixture also advances the
+browser clock to verify that a rolling window cuts through a batch rather than
+dropping it all at once. The test server runs without a USB collector.

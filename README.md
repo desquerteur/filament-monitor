@@ -15,7 +15,7 @@ The tested original **FreeTec NC7004-675** is USB HID **1941:8021 / REV 0100**. 
 | Separate UTC CSV archive and vendor-file normalization | Automatic updates or firmware installer |
 | Windows start/stop helpers and GitHub release checker | Paid CI, cloud dependency or autostart |
 
-Interactive USB graphs now show exact values and confirmed additions first observed by the PC. Original sample times remain unknown; see [observation and retention semantics](docs/usage.md#interactive-usb-observation-graphs). An optional authenticated private-WLAN bridge is prepared; physical Wi-Fi verification is pending, and the wired dashboard does not depend on it.
+Interactive USB graphs show exact values and estimate offline sample times from consecutive records and their logging interval. **Est.** marks an estimate; **PC** marks when the PC first saw the record. Exact sample times remain unknown; see [observation and retention semantics](docs/usage.md#interactive-usb-observation-graphs). An optional authenticated private-WLAN bridge is prepared; physical Wi-Fi verification is pending, and the wired dashboard does not depend on it.
 
 **USB-read time is not measurement time.** USB history stays separate from the timestamped live/demo CSV datasets. Page statistics cover the selected storage page, not the complete logger history; overlapping captures are not pooled into misleading averages.
 
@@ -115,6 +115,6 @@ pwsh -NoProfile -File tests/test_windows_tools.ps1
 node --check web/app.js
 ```
 
-**67 Python tests**, six mocked Windows release cases, responsive browser checks and actual device/phone checks passed. Tests use synthetic fixtures and never open USB. Personal measurements, raw captures, identifiers, credentials and vendor binaries stay outside Git.
+**99 Python tests**, six mocked Windows release cases, responsive browser checks and actual device/phone checks passed. Tests use synthetic fixtures and never open USB. Personal measurements, raw captures, identifiers, credentials and vendor binaries stay outside Git.
 
 The [release checker](tools/windows/Check-Updates.ps1) reads metadata only; it is not an installer. No compatible firmware image or safe recovery route is established, so destructive updating is intentionally absent. Code/docs are English, with documentation structure inspired by coscar-OS rather than inherited feature claims.

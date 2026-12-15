@@ -139,11 +139,17 @@ The real Android test used a temporary ADB USB reverse mapping from phone port 8
 
 ## Interactive USB observation graphs
 
-The USB panel has two views: selected-page stored records (exact values by record index, original sample times unknown), and confirmed additions first observed by this PC. Hover/tap a graph or use its keyboard-accessible selector for exact values and UTC capture bounds. Multiple records may share a PC capture time. The comparison chart shows local PC time, with the selected observation window in UTC. Choose 1h, 6h or 24h ending at the current PC time, Recent for up to 2,000 additions from the last 2,049 captures, or USB page for the latest stored page in address order. Statistics follow the selection. Gaps over three minutes break the traces. When the latest native page has records but no recent additions, the default switches to the page. CSV stays collapsed.
+The USB panel has two views: selected-page stored records (exact values by record index, original sample times unknown), and confirmed additions first observed by this PC. Hover/tap a graph or use its keyboard-accessible selector for exact values and UTC capture bounds. Multiple records may share a PC capture time. The comparison chart uses local time, with the actual USB capture window in UTC. **Est.** marks an estimated sample time; **PC** marks only the first observation. Time ranges, statistics and cursor positions use the displayed time. Choose 1h, 6h or 24h ending at the current PC time, Recent for up to 2,000 additions from the last 2,049 captures, or USB page for the latest stored page in address order. Statistics follow the selection. Gaps over three minutes break the traces. When the latest native page has records but no recent additions, the default switches to the page. CSV stays collapsed.
 
 The desktop shortcut launches a dedicated app window using the installed browser. The desktop server adds a collection field to /api/status (checking, waiting or captured); the plain server returns null. This reports capture attempts, not continuous connectivity. The legacy device fields remain unverified. The desktop and CLI share a Windows collector lease. If the port or collector is busy, close the previous monitor before opening another.
 
 `GET /api/usb-observations?limit=500` derives additions from adjacent native captures with a matching prefix, validated forward catch-ups and the first additions after clearing. It excludes operator imports, initial-page baselines and uncertain page transitions. The displayed previous/first capture window describes PC observations, **not a proven sensor sampling interval**. The first-observed time is the completing capture's PC time; it is never written to the logger. Keep the collector running and the PC clock accurate for a useful future observation timeline. Disconnects, clock jumps, page transitions or missed captures can leave gaps. This is deliberately incomplete rather than fabricated history.
+
+### Timing after a disconnect
+
+For two or more consecutive new slots, the app checks that their addresses follow the previous native record, that their intervals match the previous slot and current configuration, and that both USB reads fit uninterrupted logging. It uses the interval **stored by the logger**, not the polling period. Under these assumptions the first new sample falls within one interval of the earlier read and the last within one interval of the later read. The chart takes the midpoint of the possible positions and spaces the samples by that interval. See the [exact calculation and limits](usb-read-protocol.md#interval-based-time-estimates).
+
+The API adds `estimated_at` (UTC) and `estimate_basis: "device_interval"` only where supported. `first_observed_at` and `timestamp_basis` still describe the PC read. `recorded_at` remains null. Estimates are calculated on demand, so existing captures benefit without reimport, migration, clock synchronization or a logger reset. The raw page and JSONL export remain unchanged. Single additions, ambiguous changes, missing anchors after a clear and implausible gaps get no estimate. An absent estimate does not mean the sample was taken at reconnect.
 
 ## Retention: device versus application
 
@@ -198,5 +204,5 @@ page. A decreasing pointer is not proof of wrap; the app does not traverse
 unconfirmed older pages. A catch-up may take up to 124 seconds. The earlier
 pages from that read are shown separately; they remain in the JSONL export
 after the next poll. All additions from a batch share the same first-seen
-time, **not** a reconstructed measurement time. Full-memory overwrite behavior
-is unverified. Do not rely on unlimited retention.
+time, even when the chart can estimate their individual times. The current
+unit’s full-memory overwrite setting is unverified. Do not rely on unlimited retention.

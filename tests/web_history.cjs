@@ -1,4 +1,5 @@
 // From the repo root: node tests/web_history.cjs [path-to-archived-sqlite3]
+// Set FREETEC_TEST_PYTHON to the installed runtime to verify the packaged UI.
 // Requires Playwright Chromium and Python. An optional archive is copied and
 // used for read-only range checks instead of the synthetic deletion test.
 'use strict';
@@ -25,7 +26,7 @@ with tempfile.TemporaryDirectory() as folder:
     now = datetime.now(timezone.utc).replace(microsecond=0)
     if not sys.argv[1]:
         for i, minutes in enumerate([1600, 1500, 1440, 360, 60, 30]):
-            store.add_usb_snapshot(snapshot(82, list(range(108, 109+i))),
+            store.add_usb_snapshot(snapshot(82, list(range(108, 109+i if i < 5 else 143))),
                 observed_at=(now - timedelta(minutes=minutes)).isoformat(),
                 provenance='native_usb_capture')
         store.add(timestamp=now.isoformat(), temperature_c=20, humidity_pct=50,
@@ -69,7 +70,7 @@ async function check(browser, url, now, archived) {
       await choose(range);
       const expected = range === 'page' ? snapshot.records : range === '0' ? observations :
         observations.filter(r => {
-          const age = now - Date.parse(r.first_observed_at);
+          const age = now - Date.parse(r.estimated_at ?? r.first_observed_at);
           return age >= 0 && age <= Number(range)*3600000;
         });
       counts.push(expected.length);
@@ -81,16 +82,42 @@ async function check(browser, url, now, archived) {
           // With a sparse archive, the final point must not stretch to "now".
           const [x,width] = await page.locator('#trend svg').evaluate(svg =>
             [+svg.querySelector('.guide').getAttribute('x1'), svg.clientWidth]);
-          const age = now - Date.parse(expected.at(-1).first_observed_at);
+          const age = now - Date.parse(expected.at(-1).estimated_at ?? expected.at(-1).first_observed_at);
           assert.ok(Math.abs(x - (width-44 - (width-88)*age/(Number(range)*3600000))) < 1);
+        }
+      }
+      if (range === '0') {
+        const i = expected.findIndex(r => r.estimated_at);
+        if (!archived) assert.equal(expected.filter(r => r.estimated_at).length, 30);
+        if (i !== -1) {
+          await page.selectOption('#point', {index:i});
+          assert.match(await page.textContent('#point option:checked'), /^Est[.] /);
+          assert.match(await page.textContent('#window'), /Estimated: .*Logger interval: .*First seen by PC:/);
+          const format = new Intl.DateTimeFormat('en-GB', {
+            dateStyle:'medium', timeStyle:'medium', timeZone:'Europe/Berlin'
+          });
+          const info = await page.textContent('#window');
+          for (const t of [expected[i].estimated_at, expected[i].first_observed_at])
+            assert.ok(info.includes(format.format(new Date(t))));
+          const xs = await page.locator('#trend svg .guide').getAttribute('x1');
+          await page.locator('#trend').press('ArrowRight');
+          if (expected[i+1]?.estimated_at)
+            assert.ok(Number(await page.locator('#trend svg .guide').getAttribute('x1')) > Number(xs));
         }
       }
       await fits();
     }
-    if (!archived) assert.deepEqual(counts, [2,3,4,5,6]);
+    if (!archived) assert.deepEqual(counts, [31,32,33,34,35]);
     console.log(width, '1h/6h/24h/Recent/page:', counts.join('/'));
   }
   await choose('1');
+  if (!archived) {
+    // At +15 minutes only half of the 30-minute batch is still in the hour.
+    await page.clock.setFixedTime(new Date(now + 15*60000));
+    await page.click('#refresh');
+    await page.waitForSelector('#refresh:enabled');
+    assert.equal(await page.locator('#point option').count(), 15);
+  }
   await page.clock.setFixedTime(new Date(now + 31*60000));
   await page.click('#refresh');
   await page.waitForSelector('#refresh:enabled');
@@ -150,7 +177,7 @@ async function check(browser, url, now, archived) {
 
 (async () => {
   const archive = process.argv[2] || '';
-  const child = spawn('python', ['-c', server, archive], {stdio:['pipe','pipe','inherit']});
+  const child = spawn(process.env.FREETEC_TEST_PYTHON || 'python', ['-c', server, archive], {stdio:['pipe','pipe','inherit']});
   const lines = createInterface({input:child.stdout});
   let browser;
   try {

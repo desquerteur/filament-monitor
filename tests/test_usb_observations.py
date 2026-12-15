@@ -3,6 +3,7 @@ import json
 import tempfile
 import threading
 import unittest
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from filament_monitor.server import make_server
@@ -30,6 +31,55 @@ class UsbObservationTests(unittest.TestCase):
             observed_at=f"2026-12-09T16:30:{second:02d}Z",
             provenance=provenance,
         )
+
+    def batch(self, minutes, count, interval=1):
+        for size, at in [(1, 0), (1 + count, minutes)]:
+            data = bytearray(snapshot(82, [108] * size))
+            data[1] = data[-31] = interval
+            for i in range(size):
+                data[67 + i * 4] = interval
+            self.store.add_usb_snapshot(
+                bytes(data), provenance="native_usb_capture",
+                observed_at=(datetime.fromisoformat("2026-12-09T23:57:00+00:00")
+                             + timedelta(minutes=at)).isoformat(),
+            )
+        return self.store.usb_observations()["observations"]
+
+    def test_batch_uses_device_interval_across_midnight_without_changing_capture(self):
+        rows = self.batch(15, 3, interval=5)
+        self.assertEqual([r["estimated_at"] for r in rows], [
+            "2026-12-09T23:59:30.000000+00:00", "2026-12-10T00:04:30.000000+00:00",
+            "2026-12-10T00:09:30.000000+00:00"])
+        self.assertTrue(all(r["recorded_at"] is None and r["estimate_basis"] == "device_interval"
+                            and r["first_observed_at"] == "2026-12-10T00:12:00.000000+00:00"
+                            for r in rows))
+        self.assertEqual(self.store.usb_observations(limit=1)["observations"], rows[-1:])
+
+    def test_partial_interval_constrains_estimate_to_both_capture_edges(self):
+        rows = self.batch(2.5, 3)
+        self.assertEqual(rows[0]["estimated_at"], "2026-12-09T23:57:15.000000+00:00")
+        self.assertEqual(rows[-1]["estimated_at"], "2026-12-09T23:59:15.000000+00:00")
+
+    def test_discontinuous_or_changed_cadence_keeps_observation_only(self):
+        self.assertFalse(any("estimated_at" in r for r in self.batch(12, 3)))
+        data = bytearray(snapshot(82, [108] * 7))
+        data[67 + 5 * 4] = 2
+        self.store.add_usb_snapshot(bytes(data), observed_at="2026-12-10T00:12:00Z",
+                                    provenance="native_usb_capture")
+        self.assertFalse(any("estimated_at" in r for r in self.store.usb_observations()["observations"]))
+
+    def test_realistic_three_page_reconnect_has_one_estimate_per_slot(self):
+        before = snapshot(60, [108] * 29)
+        after = snapshot(62, [108] * 17)
+        full_page = snapshot(60, [108] * 64)[64:320]
+        for data, at in [(before, "2026-01-02T10:00:00Z"),
+                         (after[:64] + full_page * 2 + after[64:], "2026-01-02T11:55:40Z")]:
+            self.store.add_usb_snapshot(data, observed_at=at, provenance="native_usb_capture")
+        rows = self.store.usb_observations()["observations"]
+        self.assertEqual(len(rows), 116)
+        times = [datetime.fromisoformat(r["estimated_at"]) for r in rows]
+        self.assertTrue(all(b - a == timedelta(minutes=1) for a, b in zip(times, times[1:])))
+        self.assertEqual(sum("10:00:48" < t.strftime("%H:%M:%S") < "11:54:49" for t in times), 114)
 
     def test_only_new_suffix_has_pc_observation_bounds(self):
         self.capture(0, [108])

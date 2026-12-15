@@ -72,7 +72,7 @@
     </dialog>
     <details id="catchup" class="fold" hidden>
       <summary>Earlier USB pages from the latest read</summary>
-      <p class="usb-context">These records were retrieved together, possibly after time offline. Their individual measurement times are unknown.</p>
+      <p class="usb-context">These records were retrieved together, possibly after time offline. See Recent for estimated times where the logger interval matches the gap.</p>
       <table class="usb-table">
         <caption class="sr-only">Additional records from earlier USB pages</caption>
         <thead><tr><th scope="col">Storage address</th><th scope="col">Temp. (°C)</th><th scope="col">Humidity (% RH)</th></tr></thead>
@@ -155,7 +155,7 @@
       </section>
     </section>
     </details>
-    <footer class="page-footer"><p>Local-only · USB capture and CSV archive</p><p>Times show when this PC first saw additions. A batch can share one time. Page changes and gaps may hide records. Sensor sample times are unknown.</p></footer>
+    <footer class="page-footer"><p>Local-only · USB capture and CSV archive</p><p>Est. marks times calculated from consecutive logger records and the USB reads before and after a gap. PC marks when a reading was first seen, not when it was measured. Some gaps cannot be reconstructed.</p></footer>
     <noscript><p class="hardware-notice">JavaScript is required to load stored readings. No measurements are displayed without it.</p></noscript>
   </main>
 </body>

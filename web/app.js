@@ -152,8 +152,9 @@
   }
   let range = '6', manual = false, points = [], cursor = -1, bounds;
   let mark = () => {};
-  const timeOf = r => Date.parse(r.first_observed_at);
-  const localTime = r => date(r.first_observed_at);
+  const timeOf = r => Date.parse(r.estimated_at ?? r.first_observed_at);
+  const localTime = r => date(timeOf(r));
+  const pointLabel = r => (r.estimated_at ? 'Est. ' : 'PC ') + localTime(r);
 
   function selectRecord(index) {
     if (!points.length) return;
@@ -163,7 +164,11 @@
     $('paired-temp').textContent = format(r.temperature_c) + ' °C';
     $('paired-rh').textContent = r.humidity_rh + ' % RH';
     $('window').textContent = range === 'page' ? 'Stored records have no verified sample times.' :
-      'PC capture window (UTC): ' + [r.observed_after, r.observed_before_or_at]
+      (r.estimated_at
+        ? 'Estimated: ' + localTime(r) + ' · Logger interval: ' + r.interval_seconds / 60 + ' min · '
+        : 'No sample estimate · ') +
+      'First seen by PC: ' + date(r.first_observed_at) + ' · PC capture window (UTC): ' +
+      [r.observed_after, r.observed_before_or_at]
         .map(t => t.replace('T', ' ').replace(/(?:Z|\+00:00)$/, '')).join(' → ');
     mark(cursor);
   }
@@ -252,7 +257,7 @@
     const now = Date.now();
     const last = observations.at(-1);
     const newerPage = page?.transport_verified && page.records.length && observations.length &&
-      Date.parse(page.observed_at) - timeOf(last) > 600000;
+      Date.parse(page.observed_at) - Date.parse(last.first_observed_at) > 600000;
     if (!manual) {
       range = !last || newerPage ? 'page' :
         timeOf(last) >= now - 6 * 3600000 && timeOf(last) <= now ? '6' : '0';
@@ -271,21 +276,24 @@
         : $('pending').hidden ? 'Connect the FreeTec to collect its first page.' : 'Waiting for the logger reset.';
     } else {
       const period = bounds ? 'Last ' + range + 'h' : 'Recent';
-      basis = period + ' · First seen by PC (local time)';
+      const estimates = points.filter(r => r.estimated_at).length;
+      basis = period + ' · Local time · ' + (estimates ? 'Est. = estimated from logger interval' : 'First seen by PC');
+      if (estimates && estimates < points.length) basis += ' · PC = first seen';
       if (bounds) basis += ' · ' + bounds.map(date).join(' – ');
       else if (last) basis += ' · ' + localTime(points[0]) + ' – ' + localTime(last);
       if (points.length) {
         summary = points.length + (points.length === 1 ? ' confirmed addition.' : ' confirmed additions.');
+        if (estimates) summary += ' Estimated times: ' + estimates + '.';
         if (points.length > 1 && timeOf(points[0]) === timeOf(points.at(-1))) summary += ' First seen together in one PC read.';
-        else if (points.length === 1) summary += ' First seen: ' + localTime(points[0]) + '.';
+        else if (points.length === 1) summary += ' ' + pointLabel(points[0]) + '.';
         else if (bounds) summary += ' First to last: ' + localTime(points[0]) + ' – ' + localTime(points.at(-1)) + '.';
       } else {
-        summary = last ? 'No additions in the last ' + range + 'h. Last seen: ' + localTime(last) + '. Choose Recent to inspect.'
+        summary = last ? 'No additions in the last ' + range + 'h. Latest: ' + pointLabel(last) + '. Choose Recent to inspect.'
           : 'No confirmed additions yet. Choose USB page for stored records without timestamps.';
       }
       if (observations.length === observationLimit) summary += ' Limited to the latest 2,000 additions.';
     }
-    $('basis').textContent = basis + ' · Sensor times unknown';
+    $('basis').textContent = basis + ' · Exact sensor times unknown';
     const status = $('usb-observation-status');
     if (status.textContent !== summary) status.textContent = summary;
     if (!points.length) {
@@ -300,7 +308,7 @@
     }
     cursor = previous ? points.findIndex(p => p.address === previous.address && p.first_observed_at === previous.first_observed_at) : -1;
     if (cursor < 0) cursor = points.length-1;
-    const labels = points.map(r => (byPage ? 'Address ' : localTime(r) + ' · #') + r.address);
+    const labels = points.map(r => (byPage ? 'Address ' : pointLabel(r) + ' · #') + r.address);
     const select = $('point');
     if (select.length !== labels.length || labels.some((label, i) => select.options[i].textContent !== label)) {
       select.replaceChildren(...labels.map((label,i) => new Option(label,i)));
@@ -335,6 +343,11 @@
             && Number.isSafeInteger(r.address) && r.address >= 0
             && number(r.temperature_c) && number(r.humidity_rh) && r.humidity_rh >= 0 && r.humidity_rh <= 100
             && utc(r.first_observed_at) && utc(r.observed_after) && utc(r.observed_before_or_at)
+            && ((r.estimated_at === undefined && r.estimate_basis === undefined)
+              || (r.estimate_basis === 'device_interval' && utc(r.estimated_at)
+                && Number.isInteger(r.interval_seconds) && r.interval_seconds >= 60 && r.interval_seconds <= 14400
+                && Date.parse(r.estimated_at) >= Date.parse(r.observed_after)
+                && Date.parse(r.estimated_at) <= Date.parse(r.first_observed_at)))
             && r.first_observed_at === r.observed_before_or_at && Date.parse(r.observed_after) < Date.parse(r.first_observed_at))) {
         throw new Error('Invalid USB observations');
       }

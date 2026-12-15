@@ -34,6 +34,32 @@ def canonical_observed_at(value: str) -> str:
     return observed_at.isoformat(timespec="microseconds")
 
 
+def _estimate_batch(previous, additions, lower, upper, interval):
+    """Estimate a continuous batch only when both native reads fit its cadence."""
+    if len(additions) < 2 or not previous or previous[-1]["interval_seconds"] != interval:
+        return
+    address = previous[-1]["address"]
+    for record in additions:
+        address += 4
+        if record["address"] != address or record["interval_seconds"] != interval:
+            return
+
+    start = datetime.fromisoformat(lower)
+    elapsed = datetime.fromisoformat(upper) - start
+    step = timedelta(seconds=interval)
+    # First slot must follow the earlier read by at most one interval.
+    # Last slot must precede the later read by less than one interval.
+    slack = elapsed - (len(additions) - 1) * step
+    earliest = max(timedelta(0), slack - step)
+    latest = min(step, slack)
+    if earliest >= latest:
+        return
+    first = start + (earliest + latest) / 2
+    for index, record in enumerate(additions):
+        record["estimated_at"] = (first + index * step).isoformat(timespec="microseconds")
+        record["estimate_basis"] = "device_interval"
+
+
 def _snapshot_metrics(records: list[dict]) -> dict:
     result = {"count": len(records)}
     for field in ("temperature_c", "humidity_rh"):
@@ -279,7 +305,7 @@ class Store:
         return _snapshot_response(rows[0] if rows else None, previous_records)
 
     def usb_observations(self, *, limit: int = 500) -> dict:
-        """Derive PC observation times from consecutive native captures, never sample times."""
+        """Keep PC observations distinct from optional interval-based batch estimates."""
         if type(limit) is not int or not 1 <= limit <= 2000:
             raise ValueError("limit must be an integer from 1 to 2000")
         with closing(self.connect()) as connection:
@@ -310,6 +336,11 @@ class Store:
                     additions = document.get("catchup_records", []) + records
                 elif page == previous_page and records[:len(previous_records)] == previous_records:
                     additions = records[len(previous_records):]
+                # Annotate copies only: the original records remain the next prefix.
+                if len(additions) > 1:
+                    additions = [record.copy() for record in additions]
+                    _estimate_batch(previous_records, additions, lower, observed_at,
+                                    document["configuration"]["interval_seconds"])
             for record in additions:
                 observations.append({
                     **record,
@@ -330,7 +361,7 @@ class Store:
             "coverage_note": (
                 "Includes verified forward page transitions and post-clear additions. "
                 "Baselines and ambiguous wraps may hide records. "
-                "The bounds compare host captures, not measurement times."
+                "Bounds compare host captures. Optional estimates assume continuous logging."
             ),
         }
 

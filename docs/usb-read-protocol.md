@@ -1,6 +1,6 @@
 # Original FreeTec USB read protocol audit
 
-Status: 12 December 2026. **Physical USB correlation and two independent protocol implementations agree. Configuration and selected-page reads have succeeded on the actual device. Multi-page catch-up has been tested with simulated HID reports. Original measurement times remain unknown.** This is not a firmware extraction or flashing interface.
+Status: 15 December 2026. **Physical USB correlation and two independent protocol implementations agree. Configuration and selected-page reads have succeeded on the actual device. Multi-page catch-up has been verified after a real USB disconnect. Original measurement times remain unknown.** This is not a firmware extraction or flashing interface.
 
 ## Evidence chain
 
@@ -93,8 +93,8 @@ can finish an in-flight read when the window closes. There is no immediate retry
   last successful cursor.
 - The last page remains the current snapshot. Additional older slots can appear
   in `catchup_records`. A group first seen after reconnection shares one PC
-  observation time. No sample clock is reconstructed from the interval or
-  from the PC clock. This is retrieval, not a command to start logging.
+  observation time. The chart may separately estimate individual times as
+  described below. This is retrieval, not a command to start logging.
 - While waiting for a physical reset, the collector first checks the active page.
   If its pointer is mirrored, greater than one and not full, a second bounded
   read checks continuity from page one to handle a delayed reconnect. Only
@@ -120,3 +120,30 @@ reconnect and compare stored addresses. To test a page transition, allow enough
 intervals to cross the current page's remaining slots. A successful read alone
 does not prove battery-backed logging: check for newly occupied slots and verify
 they are not counted again on the next poll.
+
+## Interval-based time estimates
+
+The four-byte slot has no wall-clock field. In the checked reconnect captures
+the start address at `0x0080` was erased (`FF FF`), so the local start anchor
+was absent. Even a populated local date would need a verified time zone and
+clock alignment. No clock latch, write or new USB request is used.
+
+For adjacent native captures at UTC times **A** and **B**, let **n ≥ 2** be the
+number of new consecutive four-byte slots and **I** their common interval.
+Require a matching prefix or validated forward continuation, a previous slot
+immediately before the new run, and the same interval on that slot and in the
+current configuration. Exclude the first read after a clear. Assuming continuous
+logging, the first new slot must fall in both windows:
+
+- after A and no later than A + I;
+- after B − nI and no later than B − (n − 1)I.
+
+Use the midpoint of the intersection, then add I per subsequent slot. Reject
+an empty or zero-width intersection; never stretch the interval to fill a gap.
+Compute before applying the response limit so pagination cannot move a point.
+Only the observation response receives estimate fields. PC capture timestamps,
+sensor timestamp nulls, original bytes and saved rows do not change.
+
+The intersection bounds the phase to at most one interval **under the model**.
+Clock jumps, drift, pauses, undetectable overwrites or read latency can violate
+the model. A matching count is not an independent timestamp for each sample.
