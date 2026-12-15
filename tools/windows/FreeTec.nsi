@@ -1,12 +1,15 @@
-Unicode true
+﻿Unicode true
 RequestExecutionLevel user
+LoadLanguageFile "${NSISDIR}\Contrib\Language files\German.nlf"
 !include "x64.nsh"
 !include "LogicLib.nsh"
-Name "FreeTec Monitor"
+Name "Temperatursensor"
+Icon "${STAGE}\web\thermometer-red.ico"
+UninstallIcon "${STAGE}\web\thermometer-red.ico"
 OutFile "${OUTPUT}"
 VIProductVersion "${VERSION}.0"
-VIAddVersionKey "ProductName" "FreeTec Monitor"
-VIAddVersionKey "FileDescription" "FreeTec Monitor Setup"
+VIAddVersionKey "ProductName" "Temperatursensor"
+VIAddVersionKey "FileDescription" "Temperatursensor – Installation"
 VIAddVersionKey "FileVersion" "${VERSION}"
 VIAddVersionKey "LegalCopyright" "EpicNori"
 SetCompressor /SOLID lzma
@@ -33,14 +36,14 @@ Function ${prefix}.onInit
   SetShellVarContext current
   StrCpy $INSTDIR "${ROOT}"
   ${IfNot} ${RunningX64}
-    MessageBox MB_ICONSTOP "FreeTec Monitor requires 64-bit Windows." /SD IDOK
+    MessageBox MB_ICONSTOP "Temperatursensor benötigt Windows (64 Bit)." /SD IDOK
     Abort
   ${EndIf}
   SetRegView 64
   System::Call 'kernel32::OpenEventW(i 0x100000, i 0, w "Local\FreeTecMonitor.Activate.v1") p.r0'
   ${If} $0 != 0
     System::Call 'kernel32::CloseHandle(p r0)'
-    MessageBox MB_ICONSTOP "Close the FreeTec Monitor window before continuing." /SD IDOK
+    MessageBox MB_ICONSTOP "Bitte vor dem Fortfahren das Temperatursensor-Fenster schließen." /SD IDOK
     Abort
   ${EndIf}
 FunctionEnd
@@ -49,44 +52,68 @@ FunctionEnd
 !insertmacro Initialize "un"
 
 !macro Link folder id
-  ; A source-checkout shortcut may predate the first standalone installation.
+  ; Identify only an installer-owned pre-rename link, before replacing its timestamp.
+  StrCpy $3 "keep"
+  ReadRegStr $2 HKCU "${KEY}" "${id}Time"
   ${If} ${FileExists} "${folder}\FreeTec Monitor.lnk"
-  ${AndIfNot} ${FileExists} "$INSTDIR\Uninstall.exe"
-    System::Call 'kernel32::CopyFileW(w "${folder}\FreeTec Monitor.lnk", w "$INSTDIR\previous-${id}.lnk", i 1) i.r0'
-    ${If} $0 = 0
-      Abort "Could not preserve the previous ${id} shortcut."
+    GetFileTime "${folder}\FreeTec Monitor.lnk" $0 $1
+    ${If} "$0:$1" == "$2"
+      StrCpy $3 "remove"
     ${EndIf}
   ${EndIf}
-  CreateShortcut "${folder}\FreeTec Monitor.lnk" "$INSTDIR\runtime\pythonw.exe" "-E -S -B -m filament_monitor.desktop" "$SYSDIR\perfmon.exe" 0 SW_SHOWNORMAL "" "FreeTec Monitor | USB temperature and humidity"
+  ClearErrors
+  ; A source-checkout shortcut may predate the first standalone installation.
+  ${If} ${FileExists} "${folder}\Temperatursensor.lnk"
+  ${AndIfNot} ${FileExists} "$INSTDIR\Uninstall.exe"
+    System::Call 'kernel32::CopyFileW(w "${folder}\Temperatursensor.lnk", w "$INSTDIR\previous-Temperatursensor-${id}.lnk", i 1) i.r0'
+    ${If} $0 = 0
+      Abort "Die bisherige Verknüpfung konnte nicht gesichert werden."
+    ${EndIf}
+  ${EndIf}
+  CreateShortcut "${folder}\Temperatursensor.lnk" "$INSTDIR\runtime\pythonw.exe" "-E -S -B -m filament_monitor.desktop" "$INSTDIR\web\thermometer-red.ico" 0 SW_SHOWNORMAL "" "Temperatursensor | Temperatur und Luftfeuchtigkeit über USB"
   IfErrors 0 +2
-    Abort "Cannot create the ${id} shortcut."
-  GetFileTime "${folder}\FreeTec Monitor.lnk" $0 $1
+    Abort "Verknüpfung konnte nicht erstellt werden."
+  GetFileTime "${folder}\Temperatursensor.lnk" $0 $1
+  ${If} $3 == "remove"
+    Delete "${folder}\FreeTec Monitor.lnk"
+    IfErrors 0 +2
+      Abort "Alte Verknüpfung konnte nicht entfernt werden."
+  ${EndIf}
   WriteRegStr HKCU "${KEY}" "${id}Time" "$0:$1"
 !macroend
 
 !macro Unlink folder id
   ; Leave a link replaced by the user (and any original backup) alone.
   ReadRegStr $2 HKCU "${KEY}" "${id}Time"
-  GetFileTime "${folder}\FreeTec Monitor.lnk" $0 $1
+  GetFileTime "${folder}\Temperatursensor.lnk" $0 $1
   ${If} "$0:$1" == "$2"
-    Delete "${folder}\FreeTec Monitor.lnk"
-    ${If} ${FileExists} "$INSTDIR\previous-${id}.lnk"
-      System::Call 'kernel32::CopyFileW(w "$INSTDIR\previous-${id}.lnk", w "${folder}\FreeTec Monitor.lnk", i 1) i.r0'
+    Delete "${folder}\Temperatursensor.lnk"
+    ${If} ${FileExists} "$INSTDIR\previous-Temperatursensor-${id}.lnk"
+      System::Call 'kernel32::CopyFileW(w "$INSTDIR\previous-Temperatursensor-${id}.lnk", w "${folder}\Temperatursensor.lnk", i 1) i.r0'
       ${If} $0 != 0
-        Delete "$INSTDIR\previous-${id}.lnk"
+        Delete "$INSTDIR\previous-Temperatursensor-${id}.lnk"
       ${EndIf}
     ${EndIf}
   ${EndIf}
 !macroend
 
 Section
+  ; Check both destinations before writing any upgrade files.
+  ReadRegStr $0 HKCU "${KEY}" "DisplayName"
+  ${If} $0 == "FreeTec Monitor"
+    ${If} ${FileExists} "${DESK}\Temperatursensor.lnk"
+    ${OrIf} ${FileExists} "${MENU}\Temperatursensor.lnk"
+      Abort "Es gibt bereits eine andere Verknüpfung namens Temperatursensor."
+    ${EndIf}
+  ${EndIf}
   SetOutPath "$INSTDIR"
   File /r "${STAGE}\*"
   ClearErrors
   !insertmacro Link "${DESK}" "Desktop"
   !insertmacro Link "${MENU}" "Programs"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
-  WriteRegStr HKCU "${KEY}" "DisplayName" "FreeTec Monitor"
+  WriteRegStr HKCU "${KEY}" "DisplayIcon" "$INSTDIR\web\thermometer-red.ico"
+  WriteRegStr HKCU "${KEY}" "DisplayName" "Temperatursensor"
   WriteRegStr HKCU "${KEY}" "DisplayVersion" "${VERSION}"
   WriteRegStr HKCU "${KEY}" "Publisher" "EpicNori"
   WriteRegStr HKCU "${KEY}" "InstallLocation" "$INSTDIR"
@@ -95,7 +122,7 @@ Section
   WriteRegDWORD HKCU "${KEY}" "NoModify" 1
   WriteRegDWORD HKCU "${KEY}" "NoRepair" 1
   IfErrors 0 +2
-    Abort "Cannot register FreeTec Monitor."
+    Abort "Temperatursensor konnte nicht registriert werden."
 SectionEnd
 
 Section "Uninstall"

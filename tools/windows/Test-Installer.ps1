@@ -8,7 +8,7 @@ $app = "$Sandbox\FreeTec Monitor"
 $key = "HKCU:\Software\FreeTecInstallerTests\$id"
 $shell = New-Object -ComObject WScript.Shell
 New-Item -ItemType Directory "$Sandbox\Desktop","$Sandbox\Programs" | Out-Null
-$link = "$Sandbox\Desktop\FreeTec Monitor.lnk"
+$link = "$Sandbox\Desktop\Temperatursensor.lnk"
 $old = $shell.CreateShortcut($link)
 $old.TargetPath = "$env:SystemRoot\notepad.exe"
 $old.Save()
@@ -22,7 +22,10 @@ function Run($file, $arguments) {
 Run "$Sandbox\FreeTec-Test.exe" '/S'
 if ((Get-ItemProperty $key).DisplayVersion -ne $Version) { throw 'Version registration failed.' }
 foreach ($folder in 'Desktop','Programs') {
-    $shortcut = $shell.CreateShortcut("$Sandbox\$folder\FreeTec Monitor.lnk")
+    $shortcut = $shell.CreateShortcut("$Sandbox\$folder\Temperatursensor.lnk")
+    if ($shortcut.IconLocation -notlike "$app\web\thermometer-red.ico,*" -or
+        (Get-ItemProperty $key).DisplayName -ne 'Temperatursensor' -or
+        (Get-ItemProperty $key).DisplayIcon -ne "$app\web\thermometer-red.ico") { throw 'Incorrect branding.' }
     if ($shortcut.TargetPath -ne "$app\runtime\pythonw.exe" -or $shortcut.WorkingDirectory -ne $app -or
         $shortcut.Arguments -ne '-E -S -B -m filament_monitor.desktop') { throw "Invalid $folder shortcut." }
 }
@@ -30,6 +33,14 @@ if (Test-Path "$app\ops") { throw 'Installer unexpectedly supplied ops data.' }
 New-Item -ItemType Directory "$app\ops\captures" | Out-Null
 Set-Content "$app\ops\captures\keep.bin" 'sample'
 Run "$Sandbox\FreeTec-Test.exe" '/S'
+# Simulate a legacy installer-owned link with its original recorded timestamp.
+foreach ($folder in 'Desktop','Programs') {
+    Rename-Item "$Sandbox\$folder\Temperatursensor.lnk" 'FreeTec Monitor.lnk'
+}
+Set-ItemProperty $key DisplayName 'FreeTec Monitor'
+Run "$Sandbox\FreeTec-Test.exe" '/S'
+if ((Test-Path "$Sandbox\Desktop\FreeTec Monitor.lnk") -or (Test-Path "$Sandbox\Programs\FreeTec Monitor.lnk") -or
+    !(Test-Path "$Sandbox\Programs\Temperatursensor.lnk")) { throw 'Legacy shortcut migration failed.' }
 # The worker must reject this basename before attempting a HID read. No valid USB command is sent.
 $code = @"
 import pathlib, sqlite3, subprocess, sys
@@ -49,7 +60,7 @@ assert result.returncode == 5, result
 Set-Content "$Sandbox\probe.py" $code -Encoding ascii
 Run "$app\runtime\pythonw.exe" '-E -S -B probe.py'
 Run "$app\Uninstall.exe" "/S _?=$app"
-if ((Test-Path $key) -or (Test-Path "$Sandbox\Programs\FreeTec Monitor.lnk") -or
+if ((Test-Path $key) -or (Test-Path "$Sandbox\Programs\Temperatursensor.lnk") -or
     (Test-Path "$app\runtime\pythonw.exe") -or (Test-Path "$app\web") -or
     (Test-Path "$app\filament_monitor") -or (Get-FileHash $link).Hash -ne $before -or
     (Get-Content "$app\ops\captures\keep.bin") -ne 'sample') { throw 'Uninstall or preservation failed.' }

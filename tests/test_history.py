@@ -1,0 +1,65 @@
+"""Indexed projection and full-period statistics, without touching USB."""
+import json
+import tempfile
+import unittest
+from contextlib import closing
+from datetime import datetime
+from pathlib import Path
+
+from filament_monitor.history import DAY_MS, window
+from filament_monitor.storage import Store
+from test_usb_observations import snapshot
+
+
+class HistoryTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.store = Store(Path(temp.name) / "db")
+        self.start = int(datetime.fromisoformat("2026-01-01T10:00:00+00:00").timestamp()*1000)
+
+    def capture(self, minute, records):
+        self.store.add_usb_snapshot(snapshot(2, [108]*records), provenance="native_usb_capture",
+                                    observed_at=f"2026-01-01T10:{minute:02d}:00Z")
+
+    def test_projection_rebuild_repeat_and_clear(self):
+        self.capture(0, 1)
+        self.capture(5, 6)
+        self.capture(6, 6)
+        result = window(self.store, self.start, self.start+DAY_MS)
+        self.assertEqual((result["count"], result["estimates"]), (5, 5))
+        self.assertEqual(window(self.store,self.start+120000,self.start+240000)["count"], 2)
+        with closing(self.store.connect()) as db, db:
+            db.executescript("DROP TABLE usb_plot; DROP TABLE usb_plot_head;")
+        self.store = Store(self.store.path)
+        self.assertEqual(result, window(self.store, self.start, self.start+DAY_MS))
+        self.store.clear_usb()
+        self.assertEqual(window(self.store, self.start, self.start+DAY_MS)["count"], 0)
+
+    def test_reordered_capture_removes_ambiguous_additions(self):
+        self.capture(0, 1)
+        self.capture(2, 3)
+        self.capture(1, 2)
+        self.capture(3, 4)
+        self.assertEqual(window(self.store,self.start,self.start+DAY_MS)["count"],0)
+
+    def test_extremes_gaps_and_mean_survive_reduction(self):
+        with closing(self.store.connect()) as db, db:
+            db.executemany("INSERT INTO usb_plot VALUES(?,?,?,?,?,?,?,?,?)", (
+                ((self.start+i*60000)*1000, i, 256, 45 if i==12 else 10,
+                 83 if i==21 else 20, 60, self.start*1000, (self.start+i*60000)*1000, 0)
+                for i in range(3000) if not 30 <= i < 50))
+        data = window(self.store, self.start, self.start+365*DAY_MS)
+        self.assertEqual((data['count'],data['gaps']),(2980,1))
+        self.assertLess(len(data['points']),100)
+        self.assertAlmostEqual(data['mean_t'],10+35/2980)
+        self.assertAlmostEqual(data['mean_h'],20+63/2980)
+        self.assertEqual(max(x['humidity_rh'] for x in data['points']),83)
+        self.assertEqual(max(x['temperature_c'] for x in data['points']),45)
+        self.assertEqual(sum(r['break_before'] for r in data['points']),2)
+        json.dumps(data,allow_nan=False)
+
+    def test_invalid_window(self):
+        for start,end in [(-1,20),(10,9),(20,20),(0,368*DAY_MS),(0,10**35)]:
+            with self.assertRaises(ValueError):
+                window(self.store,start,end)

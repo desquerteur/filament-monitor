@@ -105,3 +105,42 @@ fixture and the real archive covered all five ranges at four widths, estimate
 labels, separate PC times and cursor movement. The fixture also advances the
 browser clock to verify that a rolling window cuts through a batch rather than
 dropping it all at once. The test server runs without a USB collector.
+
+## Desktop 1.0.2 — Temperatursensor
+
+The standalone upgrade from 1.0.1 kept the SQLite archive byte-identical.
+The Windows desktop and Start links opened the same window. Taskbar name
+and icon, settings registration, setup icon and dashboard were checked
+on Windows 11. The USB logger was disconnected during these UI checks.
+The bundled runtime passed the archive and fixture browser runs at 320,
+390, 781 and 1160 px. The isolated installer test also exercises legacy
+shortcut migration, reinstall, uninstall and unrelated-file retention.
+
+## Desktop 1.0.3 — German dashboard and USB retry
+
+- 102 unit tests, six Windows tool checks, isolated setup and the installed
+  runtime browser tests passed. The 1.0.2 upgrade preserved the SQLite file
+  byte for byte. A peak above the default humidity range expanded the
+  right axis without clipping the measurement.
+- Run `node tests/web_history.cjs --day` for a synthetic 24-hour reconnect
+  from page 67 to 90. Both 320 and 1160 px views show 1,440 selectable
+  records, with the first and last near opposite plot edges. A repeated
+  snapshot added no duplicates in the storage test.
+- With USB disconnected, one click in the installed app returned HTTP 202
+  and spawned one fresh USB worker. Repeated disconnect, return and queued
+  retry were exercised offline. These checks do not prove a day on battery
+  or a physical reconnect with this build.
+
+## Desktop 1.0.4 — bilingual calendar ranges
+
+From the repository root, create a fresh ignored directory, then run:
+
+```powershell
+New-Item -ItemType Directory -Force ops/ranges
+py -m tests.year_archive ops/ranges/year.sqlite3
+node tests/web_year.cjs ops/ranges/year.sqlite3
+```
+
+The benchmark refuses an existing file. Reserve at least 3 GB. It simulates 525,600 minute readings with overlapping full-page snapshots and periodic new baselines, not a physical logger wrap. On the test PC, source SQLite was 2,063,990,784 bytes, indexed SQLite 2,091,573,248 bytes. First indexing took 27.4 s. The year query took 1.30 s, returned 1,920 plotted records and preserved isolated peaks of 37.5 °C and 85% RH. This excludes separate raw capture files and filesystem allocation overhead. At one single-page read per minute, 525,600 × 352 bytes is about 185 MB of raw payload per year; actual disk usage may be considerably larger.
+
+The browser checked 60 / 360 / 1,440 / 10,080 / 43,200 / 525,600 records for the six periods ending 15 December 2026 at 15:00 UTC, language switching, decimal formats, reload persistence, range reset and layout from 320 to 1,160 px. Calendar months vary in length.

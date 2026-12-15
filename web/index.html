@@ -1,162 +1,177 @@
 <!doctype html>
-<html lang="en">
+<html lang="de">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#17324d">
-  <title>FreeTec Monitor</title><link rel="icon" href="data:,">
+  <title>Temperatursensor</title><link rel="icon" href="/thermometer-red.ico">
   <link rel="stylesheet" href="/styles.css">
+  <script src="/language.js" defer></script>
   <script src="/app.js" defer></script>
 </head>
 <body>
   <main>
     <header class="page-header">
-      <div><p class="eyebrow">FreeTec NC7004 · USB</p><h1>Filament box</h1></div>
-      <div class="controls"><div><strong id="collector" role="status">Checking USB…</strong>
-        <p id="last-read">Looking for saved readings…</p></div>
-        <button id="refresh" type="button" title="Reload saved readings">Refresh</button></div>
+      <div class="brand">
+        <img src="/logo.svg" width="60" height="60" alt="">
+        <div><p class="eyebrow">FreeTec NC7004 · USB</p><h1>Temperatursensor</h1></div>
+      </div>
+      <div class="controls"><div><strong id="collector" role="status">USB-Gerät wird gesucht …</strong>
+        <p id="last-read">Messwerte werden geladen …</p></div>
+        <button id="refresh" type="button" title="Gespeicherte Messwerte aktualisieren">Aktualisieren</button>
+        <select id="language" aria-label="Sprache">
+          <option value="de" lang="de">Deutsch</option>
+          <option value="en" lang="en">English</option>
+        </select>
+      </div>
     </header>
     <aside id="pending" class="hardware-notice" hidden>
-      <strong>Waiting for the logger to return to page 1</strong>
-      <p>Saving is paused to keep old records out of the archive. If you already reset the logger, reconnect it via USB. Otherwise, see <a href="#reset-help">how to erase the logger</a> below.</p>
+      <strong>Warten auf Speicherseite 1</strong>
+      <p>Der Import pausiert, damit alte Messwerte nicht wieder im Archiv landen. Nach dem Zurücksetzen das Gerät erneut per USB verbinden. Hier steht, <a href="#reset-help">wie du den Gerätespeicher löschst</a>.</p>
     </aside>
     <section class="instrument trends" aria-labelledby="trends-title">
       <div class="trend-head">
-        <h2 id="trends-title">Temperature &amp; humidity</h2>
-        <div id="ranges" role="group" aria-label="Last hours to now, recent additions or stored USB page">
-          <button data-range="1" type="button">1h</button>
-          <button data-range="6" type="button" aria-pressed="true">6h</button>
-          <button data-range="24" type="button">24h</button>
-          <button data-range="0" type="button">Recent</button>
-          <button data-range="page" type="button">USB page</button>
+        <h2 id="trends-title">Temperatur und Luftfeuchtigkeit</h2>
+        <div id="ranges" role="group" aria-label="Zeitraum">
+          <button data-range="1" type="button">1 h</button>
+          <button data-range="6" type="button">6 h</button>
+          <button data-range="24" type="button" aria-pressed="true">24 h</button>
+          <button data-range="week" type="button">7 Tage</button>
+          <button data-range="month" type="button">1 Monat</button>
+          <button data-range="year" type="button">1 Jahr</button>
         </div>
       </div>
-      <p id="warning" class="hardware-notice" hidden>Some readings could not be refreshed. Displayed history may be stale.</p><p id="basis"></p>
+      <p id="warning" class="hardware-notice" hidden>Nicht alle Messwerte konnten aktualisiert werden. Der Verlauf ist möglicherweise veraltet.</p><p id="basis"></p>
       <div id="chart-body" hidden>
         <div class="inspect">
-          <div class="temp"><span>Temperature</span><strong id="paired-temp"></strong></div>
-          <div class="rh"><span>Humidity</span><strong id="paired-rh"></strong></div>
-          <div class="stamp"><label for="point">Inspect record</label><select id="point"></select></div>
+          <div class="temp"><span>Temperatur</span><strong id="paired-temp"></strong></div>
+          <div class="rh"><span>Luftfeuchtigkeit</span><strong id="paired-rh"></strong></div>
+          <div class="stamp"><label for="point">Messwert auswählen</label><select id="point"></select></div>
         </div>
-        <div id="trend" tabindex="0" role="group" aria-label="Paired measurements. Use left and right arrow keys to inspect records."></div>
+        <div id="trend" tabindex="0" role="group" aria-label="Mit den Pfeiltasten durch die Messwerte blättern."></div>
+        <p id="limit-note" class="hardware-notice" hidden>Die untere Messgrenze liegt bei 10 % relativer Luftfeuchtigkeit. Werte in diesem Bereich sind nur ein Anhaltspunkt.</p>
         <p id="window"></p>
         <div class="stats">
-          <span>Selection</span><span>Min</span><span>Mean</span><span>Max</span>
+          <span>Auswahl</span><span>Min.</span><span>Mittel</span><span>Max.</span>
           <b class="temp">°C</b><span id="t-min"></span><span id="t-mean"></span><span id="t-max"></span>
-          <b class="rh">% RH</b><span id="h-min"></span><span id="h-mean"></span><span id="h-max"></span>
+          <b class="rh">% r. F.</b><span id="h-min"></span><span id="h-mean"></span><span id="h-max"></span>
         </div>
       </div>
       <p id="usb-observation-status" role="status" class="usb-status"></p>
+      <div id="archive-views" role="group" aria-label="Weitere Ansichten">
+        <button data-range="0" type="button">Verlauf</button>
+        <button data-range="page" type="button">USB-Seite</button>
+      </div>
       <a id="catchup-link" href="#catchup" hidden></a>
     </section>
     <div class="history-tools">
       <details id="reset-help">
-        <summary>How to erase the logger</summary>
-        <p><strong>This erases all recordings on the device.</strong> Disconnect USB and remove the battery. Hold <strong>SET</strong> while reinserting the battery. Reconnect USB to read the logger again.</p>
-        <a href="https://www.free-tec.de/USB-Temperatur-REF-70043-919.shtml" target="_blank" rel="noopener noreferrer">FreeTec reset FAQ · 2 March 2010 (German)</a>
+        <summary>Gerätespeicher löschen</summary>
+        <p><strong>Dabei gehen alle Aufzeichnungen auf dem Gerät verloren.</strong> USB-Kabel abziehen und Batterie entfernen. Beim Wiedereinsetzen der Batterie <strong>SET</strong> gedrückt halten. Danach das USB-Kabel wieder anschließen.</p>
+        <a href="https://www.free-tec.de/USB-Temperatur-REF-70043-919.shtml" target="_blank" rel="noopener noreferrer">FreeTec-Hilfe zum Zurücksetzen · 2. März 2010</a>
       </details>
-      <button id="clear-usb" type="button" aria-haspopup="dialog" hidden>Clear PC USB history…</button>
+      <button id="clear-usb" type="button" aria-haspopup="dialog" hidden>USB-Verlauf auf dem PC löschen …</button>
     </div>
     <p id="clear-result" role="status"></p>
     <dialog id="clear-dialog" aria-labelledby="clear-title" aria-describedby="clear-description">
-      <h2 id="clear-title">Clear USB history on this PC?</h2>
+      <h2 id="clear-title">USB-Verlauf auf diesem PC löschen?</h2>
       <div id="clear-description">
-        <p>This permanently deletes <strong>all USB captures and observations</strong> from this app’s database, not just the selected range. You can’t undo this.</p>
-        <p>The logger’s memory, imported CSV readings, exported files and raw backups stay intact.</p>
+        <p>Damit löschst du <strong>alle USB-Aufzeichnungen</strong> aus der Datenbank dieser App, nicht nur den gewählten Zeitraum. Das lässt sich nicht rückgängig machen.</p>
+        <p>Gerätespeicher, importierte CSV-Messwerte, exportierte Dateien und Rohdatensicherungen bleiben erhalten.</p>
       </div>
       <p id="clear-error" role="alert"></p>
       <div class="dialog-actions">
-        <button id="cancel-clear" type="button" autofocus>Cancel</button>
-        <button id="confirm-clear" type="button">Delete PC history</button>
+        <button id="cancel-clear" type="button" autofocus>Abbrechen</button>
+        <button id="confirm-clear" type="button">PC-Verlauf löschen</button>
       </div>
     </dialog>
     <details id="catchup" class="fold" hidden>
-      <summary>Earlier USB pages from the latest read</summary>
-      <p class="usb-context">These records were retrieved together, possibly after time offline. See Recent for estimated times where the logger interval matches the gap.</p>
+      <summary>Weitere Speicherseiten der letzten USB-Abfrage</summary>
+      <p class="usb-context">Diese Messwerte wurden zusammen ausgelesen. Wenn das Messintervall zur Lücke passt, zeigt der Verlauf geschätzte Messzeiten.</p>
       <table class="usb-table">
-        <caption class="sr-only">Additional records from earlier USB pages</caption>
-        <thead><tr><th scope="col">Storage address</th><th scope="col">Temp. (°C)</th><th scope="col">Humidity (% RH)</th></tr></thead>
+        <caption class="sr-only">Weitere Daten von früheren Speicherseiten</caption>
+        <thead><tr><th scope="col">Adresse</th><th scope="col">Temp. (°C)</th><th scope="col">Feuchte (% r. F.)</th></tr></thead>
         <tbody id="catchup-readings"></tbody>
       </table>
     </details>
-    <details class="fold"><summary>USB capture details</summary>
+    <details class="fold"><summary>Details zur USB-Abfrage</summary>
     <section class="instrument usb-instrument" aria-labelledby="usb-title">
       <header class="usb-header">
-        <p class="eyebrow">Saved USB capture · Not live</p>
-        <h2 id="usb-title">USB stored readings</h2>
-        <p id="usb-status" class="usb-status" role="status">Loading the saved USB capture…</p>
+        <p class="eyebrow">Gespeicherte USB-Daten · Keine Live-Messung</p>
+        <h2 id="usb-title">Gespeicherte Messwerte</h2>
+        <p id="usb-status" class="usb-status" role="status">USB-Daten werden geladen …</p>
       </header>
       <div class="usb-body">
         <dl class="usb-meta">
-          <div><dt>Source</dt><dd>FreeTec USB stored records</dd></div>
-          <div><dt>USB read at</dt><dd><span id="usb-no-time">—</span><time id="usb-observed-at" hidden></time></dd></div>
-          <div><dt>Sample recorded time</dt><dd>Unknown</dd></div>
+          <div><dt>Quelle</dt><dd>FreeTec-Gerätespeicher</dd></div>
+          <div><dt>USB-Abfrage</dt><dd><span id="usb-no-time">—</span><time id="usb-observed-at" hidden></time></dd></div>
+          <div><dt>Messzeitpunkt</dt><dd>Unbekannt</dd></div>
         </dl>
-        <p class="usb-context">The read time is when the PC captured the data, not when the samples were measured. Their age is unknown.</p>
+        <p class="usb-context">Der PC speichert den Zeitpunkt der Abfrage. Wann das Gerät die Werte gemessen hat, ist nicht genau bekannt.</p>
         <div id="usb-snapshot" class="usb-results" hidden>
           <p id="usb-scope" class="usb-scope"></p>
           <p id="usb-comparison" class="usb-context"></p>
           <p id="usb-provenance" class="usb-context"></p>
           <div id="usb-metrics" class="usb-metrics" hidden>
             <section aria-labelledby="usb-temperature-title">
-              <h3 id="usb-temperature-title">Temperature <span>°C</span></h3>
-              <dl class="summary"><div><dt>Minimum</dt><dd id="usb-temperature-min">—</dd></div><div><dt>Mean</dt><dd id="usb-temperature-mean">—</dd></div><div><dt>Maximum</dt><dd id="usb-temperature-max">—</dd></div></dl>
+              <h3 id="usb-temperature-title">Temperatur <span>°C</span></h3>
+              <dl class="summary"><div><dt>Minimum</dt><dd id="usb-temperature-min">—</dd></div><div><dt>Mittel</dt><dd id="usb-temperature-mean">—</dd></div><div><dt>Maximum</dt><dd id="usb-temperature-max">—</dd></div></dl>
             </section>
             <section aria-labelledby="usb-humidity-title">
-              <h3 id="usb-humidity-title">Relative humidity <span>% RH</span></h3>
-              <dl class="summary"><div><dt>Minimum</dt><dd id="usb-humidity-min">—</dd></div><div><dt>Mean</dt><dd id="usb-humidity-mean">—</dd></div><div><dt>Maximum</dt><dd id="usb-humidity-max">—</dd></div></dl>
+              <h3 id="usb-humidity-title">Relative Luftfeuchtigkeit <span>% r. F.</span></h3>
+              <dl class="summary"><div><dt>Minimum</dt><dd id="usb-humidity-min">—</dd></div><div><dt>Mittel</dt><dd id="usb-humidity-mean">—</dd></div><div><dt>Maximum</dt><dd id="usb-humidity-max">—</dd></div></dl>
             </section>
           </div>
           <details id="usb-records" class="usb-records" hidden>
-            <summary>Stored sample details</summary>
-            <p class="usb-context">Sorted by storage address, not by recorded time. This order does not establish an active logging session’s chronology.</p>
+            <summary>Einzelne Messwerte</summary>
+            <p class="usb-context">Nach Speicheradresse sortiert. Die Reihenfolge entspricht nicht unbedingt dem zeitlichen Verlauf.</p>
             <table class="usb-table">
-              <caption class="sr-only">USB stored samples ordered by storage address; recorded times unknown</caption>
-              <thead><tr><th scope="col">Storage address</th><th scope="col">Temp. (°C)</th><th scope="col">Humidity (% RH)</th></tr></thead>
+              <caption class="sr-only">USB-Messwerte nach Speicheradresse, Messzeiten unbekannt</caption>
+              <thead><tr><th scope="col">Adresse</th><th scope="col">Temp. (°C)</th><th scope="col">Feuchte (% r. F.)</th></tr></thead>
               <tbody id="usb-readings"></tbody>
             </table>
           </details>
         </div>
       </div>
-      <footer class="usb-footer">Read-only capture was verified on the tested FreeTec NC7004-675. This page loads saved data; it does not connect to or configure the device. Firmware and Wi-Fi remain unverified.</footer>
+      <footer class="usb-footer">Der FreeTec NC7004-675 wird nur ausgelesen. Geräteeinstellungen und Firmware bleiben unverändert.</footer>
     </section>
     </details>
-    <details class="fold" id="csv"><summary>Imported CSV archive</summary>
+    <details class="fold" id="csv"><summary>Importiertes CSV-Archiv</summary>
     <section class="archive" aria-labelledby="archive-title">
       <div class="archive-heading">
-        <h2 id="archive-title">Timestamped CSV archive</h2>
-        <p>Separate timestamped dataset. USB stored readings are not included here or in the CSV export.</p>
+        <h2 id="archive-title">CSV-Archiv mit Zeitangaben</h2>
+        <p>Dieses Archiv und der CSV-Export enthalten keine Messwerte aus dem USB-Gerätespeicher.</p>
       </div>
       <section class="instrument archive-instrument" aria-labelledby="recording-title">
         <div class="instrument-header">
-          <div><h3 id="recording-title">Latest timestamped reading</h3><p id="recorded-at">No timestamp available</p></div>
-          <p id="connection" role="status" aria-live="polite">Loading local records…</p>
+          <div><h3 id="recording-title">Letzter Messwert mit Zeitangabe</h3><p id="recorded-at">Keine Zeitangabe vorhanden</p></div>
+          <p id="connection" role="status" aria-live="polite">Lokale Messwerte werden geladen …</p>
         </div>
         <div id="data-notice" class="data-notice" hidden></div>
         <div class="channels">
           <section class="channel" aria-labelledby="temperature-title">
-            <h4 id="temperature-title">Temperature</h4>
+            <h4 id="temperature-title">Temperatur</h4>
             <p class="readout"><span id="temperature">—</span><span class="unit">°C</span></p>
-            <div class="plot" id="temperature-chart"><p class="empty">No temperature history yet.</p></div>
-            <dl class="summary"><div><dt>Minimum</dt><dd id="temperature-min">—</dd></div><div><dt>Mean</dt><dd id="temperature-mean">—</dd></div><div><dt>Maximum</dt><dd id="temperature-max">—</dd></div></dl>
+            <div class="plot" id="temperature-chart"><p class="empty">Noch keine Temperaturwerte.</p></div>
+            <dl class="summary"><div><dt>Minimum</dt><dd id="temperature-min">—</dd></div><div><dt>Mittel</dt><dd id="temperature-mean">—</dd></div><div><dt>Maximum</dt><dd id="temperature-max">—</dd></div></dl>
           </section>
           <section class="channel humidity" aria-labelledby="humidity-title">
-            <h4 id="humidity-title">Relative humidity</h4>
-            <p class="readout"><span id="humidity">—</span><span class="unit">% RH</span></p>
-            <div class="plot" id="humidity-chart"><p class="empty">No humidity history yet.</p></div>
-            <dl class="summary"><div><dt>Minimum</dt><dd id="humidity-min">—</dd></div><div><dt>Mean</dt><dd id="humidity-mean">—</dd></div><div><dt>Maximum</dt><dd id="humidity-max">—</dd></div></dl>
+            <h4 id="humidity-title">Relative Luftfeuchtigkeit</h4>
+            <p class="readout"><span id="humidity">—</span><span class="unit">% r. F.</span></p>
+            <div class="plot" id="humidity-chart"><p class="empty">Noch keine Feuchtewerte.</p></div>
+            <dl class="summary"><div><dt>Minimum</dt><dd id="humidity-min">—</dd></div><div><dt>Mittel</dt><dd id="humidity-mean">—</dd></div><div><dt>Maximum</dt><dd id="humidity-max">—</dd></div></dl>
           </section>
         </div>
-        <div class="instrument-footer"><p id="coverage">Live records only. No generated measurements.</p><p id="source">Source: unavailable</p></div>
+        <div class="instrument-footer"><p id="coverage">Nur importierte Messwerte.</p><p id="source">Quelle: unbekannt</p></div>
       </section>
       <section class="ledger" aria-labelledby="history-title">
-        <div class="section-header"><div><h3 id="history-title">Recent readings</h3><p>Latest 10 stored live records. Times are shown in your browser’s time zone.</p></div><a id="export" class="button" href="/api/export.csv?kind=live" download="filament-readings.csv">Export live CSV</a></div>
-        <div class="table-scroll" tabindex="0" role="region" aria-label="Recent live readings"><table><caption class="sr-only">Recent stored live measurements, newest first</caption><thead><tr><th scope="col">Recorded at</th><th scope="col">Temperature</th><th scope="col">Humidity</th><th scope="col">Source</th></tr></thead><tbody id="readings"><tr><td colspan="4" class="table-empty">No timestamped live readings are stored in the separate CSV archive.</td></tr></tbody></table></div>
+        <div class="section-header"><div><h3 id="history-title">Letzte Messwerte</h3><p>Die letzten zehn Messwerte in der Zeitzone des Browsers.</p></div><a id="export" class="button" href="/api/export.csv?kind=live" download="filament-readings.csv">CSV exportieren</a></div>
+        <div class="table-scroll" tabindex="0" role="region" aria-label="Letzte Messwerte"><table><caption class="sr-only">Letzte Messwerte, neueste zuerst</caption><thead><tr><th scope="col">Zeitpunkt</th><th scope="col">Temperatur</th><th scope="col">Luftfeuchtigkeit</th><th scope="col">Quelle</th></tr></thead><tbody id="readings"><tr><td colspan="4" class="table-empty">Noch keine Messwerte im separaten CSV-Archiv.</td></tr></tbody></table></div>
       </section>
     </section>
     </details>
-    <footer class="page-footer"><p>Local-only · USB capture and CSV archive</p><p>Est. marks times calculated from consecutive logger records and the USB reads before and after a gap. PC marks when a reading was first seen, not when it was measured. Some gaps cannot be reconstructed.</p></footer>
-    <noscript><p class="hardware-notice">JavaScript is required to load stored readings. No measurements are displayed without it.</p></noscript>
+    <footer class="page-footer"><p>Lokal gespeichert · USB-Daten und CSV-Archiv</p><p>„Geschätzt“ beruht auf dem Messintervall und den USB-Abfragen vor und nach einer Lücke. „PC“ steht für das erste Auslesen, nicht den Messzeitpunkt. Manche Lücken lassen sich nicht rekonstruieren.</p></footer>
+    <noscript><p class="hardware-notice">Für die Anzeige der Messwerte ist JavaScript erforderlich.</p></noscript>
   </main>
 </body>
 </html>

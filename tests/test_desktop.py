@@ -19,19 +19,65 @@ class DesktopTests(unittest.TestCase):
         poller = Poller()
         states = []
 
-        def wait(seconds):
-            self.assertEqual(seconds, 60)
+        def wait(connected):
+            self.assertEqual(connected, bool(states))
             states.append(poller.status)
-            return len(states) == 2
+            if len(states) == 2:
+                poller.close()
 
         observed = "2026-01-01T10:00:00+00:00"
-        poller.stop.wait = wait
+        poller.wait_for_change = wait
+        poller.present = lambda: None
         with patch("filament_monitor.desktop.capture_once",
                    side_effect=[CaptureError("Unavailable"), (observed, 5)]) as capture:
             poller.run(Mock())
         self.assertEqual(capture.call_count, 2)
         self.assertEqual(states, [{"state": "waiting", "message": "Unavailable"},
                                   {"state": "captured", "observed_at": observed, "count": 5}])
+
+    def test_repeated_reconnect_and_removal_during_read(self):
+        poller = Poller()
+        sequence = iter([False, False, True, True, False, False, False,
+                         True, True, False, False, False, True, True])
+        poller.present = lambda: next(sequence)
+        states = []
+
+        def capture(store):
+            states.append(poller.status["state"])
+            if len(states) in (1, 3, 5):
+                raise CaptureError("Disconnected")
+            if len(states) == 6:
+                poller.close()
+            return "2026-01-01T10:00:00+00:00", 5
+
+        with patch("filament_monitor.desktop.capture_once", side_effect=capture), \
+                patch.object(poller.wake, "wait", return_value=False):
+            poller.run(Mock())
+        self.assertEqual(states, ["checking", "reading"] * 3)
+        self.assertEqual(poller.status["state"], "captured")
+
+    def test_retry_interrupts_wait_and_coalesces_during_read(self):
+        poller = Poller()
+        poller.present = lambda: False
+        attempts = []
+
+        def capture(store):
+            attempts.append(True)
+            if len(attempts) == 1:
+                poller.retry()
+                poller.retry()
+                raise CaptureError("Unplugged during read")
+            poller.close()
+            return "2026-01-01T10:00:00+00:00", 5
+
+        with patch("filament_monitor.desktop.capture_once", side_effect=capture):
+            worker = threading.Thread(target=poller.run, args=(Mock(),))
+            worker.start()
+            worker.join(2)
+            poller.close()
+            worker.join(2)
+        self.assertEqual(len(attempts), 2)
+        self.assertEqual(poller.status["state"], "captured")
 
     def test_shutdown_skips_next_attempt(self):
         poller = Poller()

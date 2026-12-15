@@ -60,7 +60,7 @@ class BridgeTests(unittest.TestCase):
             with self.subTest(auth=auth):
                 status, headers, body = self.exchange("/api/readings", auth=auth)
                 self.assertEqual(status, 401)
-                self.assertEqual(headers["WWW-Authenticate"], 'Basic realm="FilamentMonitorWiFi"')
+                self.assertEqual(headers["WWW-Authenticate"], 'Basic realm="Temperatursensor"')
                 self.assertNotIn(PASSWORD.encode(), body)
         self.assertEqual(self.exchange(extra=f"Authorization: Basic {AUTH}\r\n")[0], 401)
         self.assertEqual(self.exchange("/not-allowed", auth=None)[0], 401)
@@ -70,7 +70,7 @@ class BridgeTests(unittest.TestCase):
     def test_rejects_unlisted_paths_and_non_get_methods(self, upstream):
         for target in ("https://example.test/", "//example.test/", "//api/status",
                        "/api/../api/status", "/api/%73tatus", "/api\\status",
-                       "/api/status#fragment", "/api/control", "/favicon.ico",
+                       "/api/status#fragment", "/api/control", "/other.ico",
                        "/api/readings?kind=%z0", "/api/readings?kind=demo\\"):
             with self.subTest(target=target):
                 self.assertIn(self.exchange(target)[0], (400, 404))

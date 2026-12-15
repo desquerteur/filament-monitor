@@ -20,10 +20,18 @@ from test_usb_observations import snapshot
 
 with tempfile.TemporaryDirectory() as folder:
     path = Path(folder) / 'test.sqlite3'
-    if sys.argv[1]:
+    if sys.argv[1] and sys.argv[1] != '--day':
         shutil.copyfile(sys.argv[1], path)
     store = Store(path)
     now = datetime.now(timezone.utc).replace(microsecond=0)
+    if sys.argv[1] == '--day':
+        before = snapshot(67, [108] * 46)
+        after = snapshot(90, [108] * 14)
+        full = snapshot(67, [108] * 64)[64:320]
+        store.add_usb_snapshot(before, observed_at=(now-timedelta(days=1)).isoformat(),
+                               provenance='native_usb_capture')
+        store.add_usb_snapshot(after[:64] + full * 23 + after[64:], observed_at=now.isoformat(),
+                               provenance='native_usb_capture')
     if not sys.argv[1]:
         for i, minutes in enumerate([1600, 1500, 1440, 360, 60, 30]):
             store.add_usb_snapshot(snapshot(82, list(range(108, 109+i if i < 5 else 143))),
@@ -32,7 +40,9 @@ with tempfile.TemporaryDirectory() as folder:
         store.add(timestamp=now.isoformat(), temperature_c=20, humidity_pct=50,
                   source='Fixture', kind='live')
     # Never start the poller or connect to a real logger.
-    with make_server(store, port=0, collection=None if sys.argv[1] else Poller()) as http:
+    poller = Poller()
+    poller.status = {'state':'waiting', 'message':'No unique matching FreeTec USB logger was available.'}
+    with make_server(store, port=0, collection=None if sys.argv[1] else poller) as http:
         threading.Thread(target=http.serve_forever, daemon=True).start()
         print(http.server_port, int(now.timestamp()*1000), flush=True)
         sys.stdin.readline()
@@ -46,7 +56,56 @@ async function check(browser, url, now, archived) {
   page.setDefaultTimeout(5000);
   await page.clock.setFixedTime(new Date(now));
   await page.goto(url);
+  assert.equal(await page.title(), 'Temperatursensor');
+  assert.equal(await page.textContent('h1'), 'Temperatursensor');
+  assert.ok(await page.locator('.brand img').evaluate(img => img.naturalWidth > 0));
+  const icon = await page.getAttribute('link[rel=icon]', 'href');
+  assert.equal(icon, '/thermometer-red.ico');
+  assert.deepEqual([...(await (await page.request.get(url + icon)).body()).subarray(0,6)], [0,0,1,0,10,0]);
   await page.waitForSelector('#refresh:enabled');
+  assert.equal(await page.getAttribute('html','lang'), 'de');
+  assert.equal(await page.getAttribute('[aria-pressed=true]', 'data-range'), '24');
+  if (process.argv[2] === '--day') {
+    for (const width of [1160,320]) {
+      await page.setViewportSize({width,height:820});
+      await page.waitForFunction(w => document.querySelector('#trend svg')?.clientWidth ===
+        document.querySelector('#trend').clientWidth && innerWidth === w, width);
+      assert.equal(await page.locator('#point option').count(),1440);
+      assert.equal(await page.locator('#catchup-readings tr').count(),1426);
+      const chart = page.locator('#trend');
+      await chart.press('Home');
+      const x = () => chart.locator('.guide').evaluate(g => Number(g.getAttribute('x1')));
+      assert.ok(Math.abs((await x()) - 44) < 1);
+      await chart.press('End');
+      assert.ok(Math.abs((await x()) - await chart.evaluate(el => el.clientWidth - 44)) < 1);
+      assert.equal(await page.locator('#point').evaluate(el => el.selectedIndex),1439);
+      console.log(width, '24h: all 1440 readings, first and last positions verified');
+    }
+    assert.deepEqual(errors, []);
+    return;
+  }
+  if (!archived) {
+    const ticks = () => page.locator('#trend text.rh').allTextContents();
+    assert.deepEqual(await ticks(), ['10,0','20,0','30,0','40,0','50,0']);
+    assert.match(await page.textContent('#paired-temp'), /,./);
+    const retry = page.waitForResponse('**/api/retry-usb');
+    await page.click('#refresh');
+    assert.equal((await retry).status(), 202);
+    await page.waitForSelector('#refresh:enabled');
+    await page.route('**/api/usb-window*', async route => {
+      const json = await (await route.fetch()).json();
+      json.points.at(-1).humidity_rh = 9;
+      json.points.at(-2).humidity_rh = 77;
+      await route.fulfill({json});
+    });
+    await page.click('#refresh');
+    await page.waitForSelector('#refresh:enabled');
+    assert.deepEqual(await ticks(), ['0,0','20,0','40,0','60,0','80,0']);
+    assert.ok(await page.isVisible('#limit-note'));
+    await page.unroute('**/api/usb-window*');
+    await page.click('#refresh');
+    await page.waitForSelector('#refresh:enabled');
+  }
   const read = async path => (await page.request.get(url + path)).json();
   const {observations} = await read('/api/usb-observations?limit=2000');
   const {snapshot} = await read('/api/usb-snapshot');
@@ -54,8 +113,9 @@ async function check(browser, url, now, archived) {
   const choose = async range => {
     const button = page.locator('[data-range="' + range + '"]');
     await button.click();
+    await page.waitForSelector('#refresh:enabled');
     assert.equal(await button.getAttribute('aria-pressed'), 'true');
-    assert.equal(await page.locator('#ranges [aria-pressed=true]').count(), 1);
+    assert.equal(await page.locator('[data-range][aria-pressed=true]').count(), 1);
   };
   const fits = async () => assert.ok(await page.evaluate(() =>
     document.documentElement.scrollWidth <= innerWidth &&
@@ -77,7 +137,7 @@ async function check(browser, url, now, archived) {
       assert.equal(await page.locator('#point option').count(), expected.length);
       assert.equal(await page.isVisible('#chart-body'), !!expected.length);
       if (Number(range) > 0) {
-        assert.match(await page.textContent('#basis'), new RegExp('Last ' + range + 'h'));
+        assert.match(await page.textContent('#basis'), new RegExp(range === '1' ? 'Letzte Stunde' : 'Letzte ' + range + ' Stunden'));
         if (expected.length) {
           // With a sparse archive, the final point must not stretch to "now".
           const [x,width] = await page.locator('#trend svg').evaluate(svg =>
@@ -91,9 +151,9 @@ async function check(browser, url, now, archived) {
         if (!archived) assert.equal(expected.filter(r => r.estimated_at).length, 30);
         if (i !== -1) {
           await page.selectOption('#point', {index:i});
-          assert.match(await page.textContent('#point option:checked'), /^Est[.] /);
-          assert.match(await page.textContent('#window'), /Estimated: .*Logger interval: .*First seen by PC:/);
-          const format = new Intl.DateTimeFormat('en-GB', {
+          assert.match(await page.textContent('#point option:checked'), /^Geschätzt /);
+          assert.match(await page.textContent('#window'), /Geschätzt: .*Messintervall: .*Erstmals am PC:/);
+          const format = new Intl.DateTimeFormat('de-DE', {
             dateStyle:'medium', timeStyle:'medium', timeZone:'Europe/Berlin'
           });
           const info = await page.textContent('#window');
@@ -121,7 +181,7 @@ async function check(browser, url, now, archived) {
   await page.clock.setFixedTime(new Date(now + 31*60000));
   await page.click('#refresh');
   await page.waitForSelector('#refresh:enabled');
-  if (!archived) assert.match(await page.textContent('#usb-observation-status'), /No additions in the last 1h/);
+  if (!archived) assert.match(await page.textContent('#usb-observation-status'), /Keine neuen Werte/);
   if (!archived) {
     await page.setViewportSize({width:320,height:640});
     const snapshotResponse = await read('/api/usb-snapshot');
@@ -145,7 +205,7 @@ async function check(browser, url, now, archived) {
     await page.click('#clear-usb');
     await page.click('#confirm-clear');
     await page.waitForSelector('#clear-error:not(:empty)');
-    assert.equal(await page.textContent('#clear-error'), 'Fixture failure');
+    assert.match(await page.textContent('#clear-error'), /USB-Abfrage läuft/);
     await page.click('#confirm-clear');
     await page.waitForSelector('#clear-result:not(:empty)');
     await page.waitForSelector('#refresh:enabled');

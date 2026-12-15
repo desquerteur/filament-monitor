@@ -1,4 +1,4 @@
-# FreeTec Monitor for Windows
+# Temperatursensor for Windows
 
 ## Install or update
 
@@ -9,9 +9,9 @@ checks. The target is Windows 10/11 x64 with Chrome or Edge already installed.
 There is no system Python, Git, driver installer or network requirement for setup.
 
 1. Close the monitor and stop any separate command-line collector.
-2. Run `FreeTec-Monitor-1.0.1-x64-Setup.exe` as the current user. Setup places
+2. Run `Temperatursensor-1.0.5-x64-Setup.exe` as the current user. Setup places
    the program in `%LOCALAPPDATA%\Programs\FreeTec Monitor`.
-3. Open **FreeTec Monitor** from the Start menu or desktop. The app uses
+3. Open **Temperatursensor** from the Start menu or desktop. The app uses
    a separate browser profile and a local dashboard on port 8766. Opening
    a second shortcut asks the existing window to come forward.
 4. Close the window to stop polling. Allow an active USB read to finish
@@ -21,7 +21,7 @@ There is no system Python, Git, driver installer or network requirement for setu
 For silent installation in PowerShell, from the download directory:
 
 ```powershell
-$file = '.\FreeTec-Monitor-1.0.1-x64-Setup.exe'
+$file = '.\Temperatursensor-1.0.5-x64-Setup.exe'
 $expected = (Get-Content "$file.sha256" -Raw).Split(' ')[0]
 if ((Get-FileHash $file -Algorithm SHA256).Hash -ne $expected) { throw 'Checksum mismatch.' }
 $p = Start-Process $file -ArgumentList '/S' -Wait -PassThru
@@ -30,7 +30,7 @@ if ($p.ExitCode -ne 0) { throw "Setup failed: $($p.ExitCode)" }
 
 ## Uninstall and retained data
 
-Use **Settings → Apps → Installed apps → FreeTec Monitor → Uninstall**.
+Use **Settings → Apps → Installed apps → Temperatursensor → Uninstall**.
 The uninstaller removes the bundled program, not the logger's memory,
 the database and browser profile in `%LOCALAPPDATA%\FilamentMonitor`, or
 raw captures in the installation's `ops\` folder. A checkout's separate
@@ -39,15 +39,31 @@ apps use the same per-user database and collector lock. Uninstalling or
 reinstalling is **not** a recording reset.
 
 If an existing development shortcut was replaced on first install, setup
-keeps it in `previous-Desktop.lnk` or `previous-Programs.lnk` in the
+keeps it in `previous-Temperatursensor-Desktop.lnk` or `previous-Temperatursensor-Programs.lnk` in the
 installation directory. Uninstall restores it if the installed shortcut
 still has its original write time. A modified link or a retained backup
 may need manual review. The development-only `Install-FreeTec.ps1`
 creates links into a checkout; it does not install this release.
 
+## Identity and upgrades
+
+Version 1.0.5 renames the app in place. Setup retains the legacy program
+directory, uninstall key, single-instance event and archive path. It removes
+old desktop and Start links only if their recorded write times still match.
+Backups of earlier checkout links remain private and are not reactivated
+under the new name. No logger reset or manual import is needed. The first launch indexes existing
+USB snapshots without changing their readings.
+
+The new red thermometer mark was designed for Temperatursensor from an
+AI-generated concept. Its source is `web/logo.svg`. The radiating lines
+are a graphic motif, not a claim that the logger has a Wi-Fi radio.
+The build automatically renders the Windows and browser icon from that SVG;
+`node tools/windows/Build-Icon.cjs --check` verifies the checked-in frames.
+
 ## Build and verify
 
-From the repository root on x64 Windows with PowerShell 7, close the monitor and run:
+With Node.js, Playwright and its Chromium available for SVG export,
+from the repository root on x64 Windows with PowerShell 7, close the monitor and run:
 
 ```powershell
 pwsh -NoProfile -File tools/windows/Build-Installer.ps1 -Test

@@ -10,6 +10,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
+from .history import window
 from .storage import Store, validate_kind, validate_limit
 
 
@@ -81,6 +82,7 @@ def make_server(store: Store, *, host="127.0.0.1", port=8766, web_root=None, col
                 "/api/readings": {"kind", "limit"},
                 "/api/stats": {"kind"},
                 "/api/usb-snapshot": set(),
+                "/api/usb-window": {"start", "end"},
                 "/api/usb-observations": {"limit"},
                 "/api/export.csv": {"kind", "limit"},
             }
@@ -90,6 +92,11 @@ def make_server(store: Store, *, host="127.0.0.1", port=8766, web_root=None, col
             params = parse_qs(query, keep_blank_values=True, strict_parsing=True)
             if set(params) - allowed[path] or any(len(v) != 1 for v in params.values()):
                 raise ValueError("unknown or repeated query parameter")
+            if path == "/api/usb-window":
+                if set(params) != {"start", "end"}:
+                    raise ValueError("start and end required")
+                self.json(200, window(store, int(params["start"][0]), int(params["end"][0])))
+                return
             if path == "/api/usb-observations":
                 self.json(200, store.usb_observations(limit=int(params.get("limit", ["500"])[0])))
                 return
@@ -120,7 +127,9 @@ def make_server(store: Store, *, host="127.0.0.1", port=8766, web_root=None, col
 
         def do_POST(self):
             nonlocal token
-            if self.command != "POST" or self.path != "/api/clear-usb" or not token:
+            retry = self.path == "/api/retry-usb" and callable(getattr(collection, "retry", None))
+            if (self.command != "POST" or not token or self.headers.get("X-FreeTec-Bridge")
+                    or not (retry or self.path == "/api/clear-usb")):
                 self.json(405, {"error": "read-only API"})
                 return
             host = self.headers.get("Host")
@@ -138,7 +147,8 @@ def make_server(store: Store, *, host="127.0.0.1", port=8766, web_root=None, col
                 if not 1 <= size <= 128 or len(self.headers.get_all("Content-Length")) != 1:
                     raise ValueError
                 data = self.rfile.read(size)
-                if len(data) != size or json.loads(data) != {"confirm": "CLEAR USB HISTORY"}:
+                expected = {"action": "retry"} if retry else {"confirm": "CLEAR USB HISTORY"}
+                if len(data) != size or json.loads(data) != expected:
                     raise ValueError
             except (ValueError, OSError):
                 self.json(400, {"error": "Explicit USB history confirmation required."})
@@ -147,6 +157,10 @@ def make_server(store: Store, *, host="127.0.0.1", port=8766, web_root=None, col
                 supplied = self.headers.get("X-FreeTec-Token", "")
                 if not supplied.isascii() or not secrets.compare_digest(supplied, token):
                     self.json(403, {"error": "Refresh the app and confirm again."})
+                    return
+                if retry:
+                    collection.retry()
+                    self.json(202, {"queued": True})
                     return
                 try:
                     removed = collection.clear(store)

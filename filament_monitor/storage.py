@@ -11,6 +11,7 @@ from pathlib import Path
 from statistics import mean
 from typing import TextIO
 
+from . import history
 from .freetec import inspect_latest_snapshot, inspect_native_snapshot
 
 FIELDS = ("timestamp", "temperature_c", "humidity_pct", "source", "kind")
@@ -178,6 +179,10 @@ class Store:
                 ON usb_snapshots(observed_at DESC, id DESC);
             """)
 
+            history.initialize(connection)
+            connection.execute("BEGIN IMMEDIATE")
+            history.sync(connection, self._additions)
+
     def connect(self):
         connection = sqlite3.connect(self.path, timeout=5)
         connection.row_factory = sqlite3.Row
@@ -253,6 +258,7 @@ class Store:
                 (observed_at, hashlib.sha256(payload).hexdigest(), provenance,
                  json.dumps(document, allow_nan=False, separators=(",", ":"))),
             )
+            history.sync(connection, self._additions)
         return len(current)
 
     @staticmethod
@@ -293,6 +299,8 @@ class Store:
                     " ORDER BY id DESC LIMIT 1"
                 ).fetchone()
                 connection.execute("INSERT OR REPLACE INTO usb_boundary VALUES(1,?)", (last[0],))
+            connection.execute("DELETE FROM usb_plot")
+            connection.execute("DELETE FROM usb_plot_head")
             return connection.execute("DELETE FROM usb_snapshots").rowcount
 
     def usb_snapshot(self) -> dict:
@@ -315,8 +323,26 @@ class Store:
             ).fetchall()
 
         observations = deque(maxlen=limit)
+        observations.extend(record for _, record in self._additions(reversed(rows)))
+
+        return {
+            "source": "FreeTec observed record additions",
+            "recorded_at_known": False,
+            "timestamp_basis": _USB_OBSERVATION_BASIS,
+            "observations": list(observations),
+            "inspected_capture_limit": USB_OBSERVATION_CAPTURE_LIMIT,
+            "incomplete_history": True,
+            "coverage_note": (
+                "Includes verified forward page transitions and post-clear additions. "
+                "Baselines and ambiguous wraps may hide records. "
+                "Bounds compare host captures. Optional estimates assume continuous logging."
+            ),
+        }
+
+    @staticmethod
+    def _additions(rows):
         previous_row = previous_page = previous_records = None
-        for row in reversed(rows):
+        for row in rows:
             if row["provenance"] != "native_usb_capture":
                 previous_row = None
                 continue
@@ -342,28 +368,14 @@ class Store:
                     _estimate_batch(previous_records, additions, lower, observed_at,
                                     document["configuration"]["interval_seconds"])
             for record in additions:
-                observations.append({
+                yield row["id"], {
                     **record,
                     "first_observed_at": observed_at,
                     "observed_after": lower,
                     "observed_before_or_at": observed_at,
                     "timestamp_basis": _USB_OBSERVATION_BASIS,
-                })
+                }
             previous_row, previous_page, previous_records = row, page, records
-
-        return {
-            "source": "FreeTec observed record additions",
-            "recorded_at_known": False,
-            "timestamp_basis": _USB_OBSERVATION_BASIS,
-            "observations": list(observations),
-            "inspected_capture_limit": USB_OBSERVATION_CAPTURE_LIMIT,
-            "incomplete_history": True,
-            "coverage_note": (
-                "Includes verified forward page transitions and post-clear additions. "
-                "Baselines and ambiguous wraps may hide records. "
-                "Bounds compare host captures. Optional estimates assume continuous logging."
-            ),
-        }
 
     def export_usb_snapshots(self, stream: TextIO) -> int:
         """Export sanitized capture envelopes, earliest host observation first."""

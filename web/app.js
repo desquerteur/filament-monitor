@@ -1,9 +1,12 @@
 'use strict';
 (() => {
   const $ = id => document.getElementById(id);
+  const en = document.documentElement.lang === 'en';
+  const locale = en ? 'en-GB' : 'de-DE';
+  const tr = (de, english) => en ? english : de;
   const number = value => typeof value === 'number' && Number.isFinite(value);
-  const format = value => number(value) ? value.toFixed(1) : '—';
-  const dateFormat = new Intl.DateTimeFormat(undefined, {dateStyle:'medium', timeStyle:'medium'});
+  const format = value => number(value) ? value.toFixed(1).replace('.', en ? '.' : ',') : '—';
+  const dateFormat = new Intl.DateTimeFormat(locale, {dateStyle:'medium', timeStyle:'medium'});
   const date = value => dateFormat.format(new Date(value));
   let busy = false, chartKey;
   let hasLiveSnapshot = false;
@@ -18,27 +21,35 @@
     if (text !== undefined) node.textContent = text;
     return node;
   }
+  function humidityScale(low, high) {
+    return [Math.min(10, Math.floor(low / 10) * 10), Math.max(50, Math.ceil(high / 10) * 10)];
+  }
+  function temperatureScale(low, high) {
+    const step = Math.max(0.2, Math.ceil((high-low) * 3) / 10);
+    const base = Math.round(((low+high)/2 - step*2) * 10) / 10;
+    return [base, base + step*4];
+  }
   function plot(id, readings, key, label, unit) {
     const host = $(id);
     host.replaceChildren();
     if (!readings.length) {
       const p = document.createElement('p');
       p.className = 'empty';
-      p.textContent = `No ${label.toLowerCase()} history yet.`;
+      p.textContent = tr('Noch keine Messwerte für ', 'No readings yet for ') + label + '.';
       host.append(p);
       return;
     }
     const values = readings.map(r => r[key]);
     const low = Math.min(...values), high = Math.max(...values);
     const padding = Math.max((high - low) * 0.15, 0.5);
-    const min = low - padding, max = high + padding;
+    const [min, max] = key === 'humidity_pct' ? humidityScale(low, high) : [low - padding, high + padding];
     const first = Date.parse(readings[0].timestamp);
     const last = Date.parse(readings[readings.length - 1].timestamp);
     const width = Math.max(220, host.clientWidth);
     const right = width - 16;
     const x = r => last === first ? (52 + right) / 2 : 52 + (Date.parse(r.timestamp) - first) / (last - first) * (right - 52);
     const y = r => 142 - (r[key] - min) / (max - min) * 116;
-    const svg = svgNode('svg', { viewBox: `0 0 ${width} 188`, role: 'img', 'aria-label': `${label} history: ${readings.length} recorded readings, ${format(low)} to ${format(high)} ${unit}. From ${date(first)} to ${date(last)}. Lines join stored samples; gaps are not measured.` });
+    const svg = svgNode('svg', { viewBox: `0 0 ${width} 188`, role: 'img', 'aria-label': en ? `${label}: ${readings.length} readings, ${format(low)} to ${format(high)} ${unit}. From ${date(first)} to ${date(last)}. Lines connect stored samples; gaps are not measured.` : `${label}: ${readings.length} Messwerte, ${format(low)} bis ${format(high)} ${unit}. Von ${date(first)} bis ${date(last)}. Linien verbinden Messpunkte, Lücken sind keine Messungen.` });
     [min, (min + max) / 2, max].forEach(value => {
       const pos = 142 - (value - min) / (max - min) * 116;
       svg.append(svgNode('line', { x1: 52, x2: right, y1: pos, y2: pos, class: 'grid' }));
@@ -47,7 +58,7 @@
     svg.append(svgNode('text', { x: 12, y: 15 }, unit));
     svg.append(svgNode('polyline', { points: readings.map(r => `${x(r)},${y(r)}`).join(' '), class: 'trace' }));
     readings.forEach(r => svg.append(svgNode('circle', { cx: x(r), cy: y(r), r: 2.5, class: 'point' })));
-    const timeLabel = timestamp => new Date(timestamp).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+    const timeLabel = timestamp => new Date(timestamp).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
     svg.append(svgNode('text', { x: 52, y: 172 }, timeLabel(first)));
     svg.append(svgNode('text', { x: right, y: 172, 'text-anchor': 'end' }, timeLabel(last)));
     host.append(svg);
@@ -60,13 +71,13 @@
   function recordRows(records) {
     const rows = document.createDocumentFragment();
     for (const record of [...records].sort((a, b) => a.address - b.address)) {
-      const tr = document.createElement('tr');
+      const row = document.createElement('tr');
       for (const value of [record.address, format(record.temperature_c), format(record.humidity_rh)]) {
         const td = document.createElement('td');
         td.textContent = value;
-        tr.append(td);
+        row.append(td);
       }
-      rows.append(tr);
+      rows.append(row);
     }
     return rows;
   }
@@ -82,20 +93,20 @@
     $('usb-readings').replaceChildren(recordRows(snapshot?.records || []));
     const batch = snapshot?.catchup_records || [];
     $('catchup').hidden = $('catchup-link').hidden = !batch.length;
-    $('catchup-link').textContent = 'View earlier pages from this read (' + batch.length + ')';
+    $('catchup-link').textContent = tr('Weitere Speicherseiten dieser Abfrage (', 'Other pages from this read (') + batch.length + ')';
     $('catchup-readings').replaceChildren(recordRows(batch));
     if (snapshot) {
       const { observed_at, records, metrics, page, provenance, transport_verified } = snapshot;
       observed.dateTime = observed_at;
-      observed.textContent = new Date(observed_at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'long' });
-      $('usb-scope').textContent = `Selected storage page ${page} only · ${metrics.count} stored ${metrics.count === 1 ? 'sample' : 'samples'}`;
+      observed.textContent = new Date(observed_at).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'long' });
+      $('usb-scope').textContent = tr('Nur Speicherseite ', 'Storage page ') + page + ' · ' + metrics.count + (metrics.count === 1 ? tr(' Messwert', ' reading') : tr(' Messwerte', ' readings'));
       const changed = snapshot.stored_records_changed_since_previous_capture;
-      $('usb-comparison').textContent = changed === true ? 'Stored records differ from the previous capture. Individual sample times are unknown.'
-        : changed === false ? 'Stored records unchanged from the previous capture.'
-        : 'No comparison with a previous capture is available.';
+      $('usb-comparison').textContent = changed === true ? tr('Messwerte seit der letzten Abfrage geändert. Genaue Messzeiten unbekannt.', 'Readings changed since the previous read. Exact sample times unknown.')
+        : changed === false ? tr('Messwerte seit der letzten Abfrage unverändert.', 'Readings unchanged since the previous read.')
+        : tr('Kein Vergleich mit einer früheren Abfrage möglich.', 'No previous read available for comparison.');
       $('usb-provenance').textContent = provenance === 'native_usb_capture' && transport_verified === true
-        ? 'Captured through the verified read-only USB path.'
-        : 'Imported capture file; USB transport not verified by this import.';
+        ? tr('Über USB ausgelesen. Das Gerät wurde nicht verändert.', 'Read via USB. No changes were made to the device.')
+        : tr('Importierte Datei. USB-Verbindung beim Import nicht geprüft.', 'Imported file. USB transport not verified.');
       $('usb-metrics').hidden = records.length === 0;
       $('usb-records').hidden = records.length === 0;
       for (const [channel, metric] of [['temperature', metrics.temperature_c], ['humidity', metrics.humidity_rh]]) {
@@ -138,23 +149,42 @@
       }
       renderUsbSnapshot(snapshot);
       status.removeAttribute('data-error');
-      const message = snapshot === null ? 'No USB capture saved yet.'
-        : snapshot.records.length === 0 ? 'The saved capture has no stored samples on its selected page.'
-        : 'Showing the latest saved capture.';
+      const message = snapshot === null ? tr('Noch keine USB-Daten gespeichert.', 'No USB records saved yet.')
+        : snapshot.records.length === 0 ? tr('Die ausgewählte Speicherseite enthält keine Messwerte.', 'The selected page has no readings.')
+        : tr('Letzte gespeicherte USB-Abfrage.', 'Latest saved USB read.');
       if (status.textContent !== message) status.textContent = message;
     } catch {
       status.dataset.error = 'true';
       const message = lastUsbSnapshot
-        ? 'Could not refresh the USB capture. Showing the last loaded copy, which may be stale.'
-        : 'Could not load a USB capture. Check the local server and try refreshing.';
+        ? tr('Aktualisierung fehlgeschlagen. Die angezeigten USB-Daten sind möglicherweise veraltet.', 'Refresh failed. Displayed USB data may be out of date.')
+        : tr('USB-Daten nicht verfügbar. Bitte den lokalen Server prüfen.', 'USB data unavailable. Check the local server.');
       if (status.textContent !== message) status.textContent = message;
     }
   }
-  let range = '6', manual = false, points = [], cursor = -1, bounds;
+  let range = '24', points = [], cursor = -1, bounds;
+  try {
+    const saved = sessionStorage.getItem('switch-range');
+    sessionStorage.removeItem('switch-range');
+    if ([...document.querySelectorAll('[data-range]')].some(b => b.dataset.range === saved)) range = saved;
+  } catch { /* Storage is optional. */ }
+  let periodData = null;
+  function periodStart(key, now) {
+    if (key === 'week') return now - 7*86400000;
+    if (key === 'month' || key === 'year') {
+      // Preserve local wall time and clamp month ends and leap days.
+      const d = new Date(now), day = d.getDate();
+      d.setDate(1);
+      d.setMonth(d.getMonth() - (key === 'month' ? 1 : 12));
+      const last = new Date(d.getFullYear(), d.getMonth()+1, 0).getDate();
+      d.setDate(Math.min(day,last));
+      return d.getTime();
+    }
+    return now - Number(key)*3600000;
+  }
   let mark = () => {};
   const timeOf = r => Date.parse(r.estimated_at ?? r.first_observed_at);
   const localTime = r => date(timeOf(r));
-  const pointLabel = r => (r.estimated_at ? 'Est. ' : 'PC ') + localTime(r);
+  const pointLabel = r => (r.estimated_at ? tr('Geschätzt ', 'Est. ') : 'PC ') + localTime(r);
 
   function selectRecord(index) {
     if (!points.length) return;
@@ -162,14 +192,13 @@
     const r = points[cursor];
     $('point').selectedIndex = cursor;
     $('paired-temp').textContent = format(r.temperature_c) + ' °C';
-    $('paired-rh').textContent = r.humidity_rh + ' % RH';
-    $('window').textContent = range === 'page' ? 'Stored records have no verified sample times.' :
+    $('paired-rh').textContent = r.humidity_rh + tr(' % r. F.', ' % RH');
+    $('window').textContent = range === 'page' ? tr('Messzeitpunkt unbekannt.', 'Sample time unknown.') :
       (r.estimated_at
-        ? 'Estimated: ' + localTime(r) + ' · Logger interval: ' + r.interval_seconds / 60 + ' min · '
-        : 'No sample estimate · ') +
-      'First seen by PC: ' + date(r.first_observed_at) + ' · PC capture window (UTC): ' +
-      [r.observed_after, r.observed_before_or_at]
-        .map(t => t.replace('T', ' ').replace(/(?:Z|\+00:00)$/, '')).join(' → ');
+        ? tr('Geschätzt: ', 'Estimated: ') + localTime(r) + tr(' · Messintervall: ', ' · Logger interval: ') + r.interval_seconds / 60 + ' min · '
+        : tr('Keine Zeitschätzung · ', 'No time estimate · ')) +
+      tr('Erstmals am PC: ', 'First seen by PC: ') + date(r.first_observed_at) + tr(' · USB-Abfragen: ', ' · USB reads: ') +
+      [r.observed_after, r.first_observed_at].map(date).join(' → ');
     mark(cursor);
   }
 
@@ -197,9 +226,9 @@
       const fraction = ticks === 1 ? 0.5 : k / (ticks - 1);
       const i = Math.round(fraction * (points.length - 1));
       const d = new Date(start + fraction * (end - start));
-      const text = byPage ? '#' + points[i].address : bounds && k === ticks - 1 ? 'Now' : end - start > 86400000
-        ? d.toLocaleDateString([], {month:'short', day:'numeric'})
-        : d.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit', hourCycle:'h23'});
+      const text = byPage ? '#' + points[i].address : bounds && k === ticks - 1 ? tr('Jetzt', 'Now') : end - start > 86400000
+        ? d.toLocaleDateString(locale, range === 'year' ? {month:'short', year:'2-digit'} : {month:'short', day:'numeric'})
+        : d.toLocaleTimeString(locale, {hour:'2-digit', minute:'2-digit', hourCycle:'h23'});
       const x = byPage ? xs[i] : left + fraction * (right - left);
       add('text', {x, y:bottom+24, 'text-anchor':'middle'}, text);
     }
@@ -209,16 +238,17 @@
       const low = Math.min(...values), high = Math.max(...values);
       const key = j ? 'h' : 't', cls = j ? 'rh' : 'temp';
       $(key+'-min').textContent = format(low);
-      $(key+'-mean').textContent = format(values.reduce((a,b) => a+b, 0) / values.length);
+      $(key+'-mean').textContent = format(periodData ? (j ? periodData.mean_h : periodData.mean_t) :
+        values.reduce((a,b) => a+b, 0) / values.length);
       $(key+'-max').textContent = format(high);
-      const step = Math.max(j ? 1 : 0.2, Math.ceil((high-low) * 3) / 10);
-      const base = Math.round(((low+high)/2 - step*2) * 10) / 10;
+      const [base, ceiling] = j ? humidityScale(low, high) : temperatureScale(low, high);
+      const step = (ceiling - base) / 4;
       const ys = values.map(v => bottom - (v-base) * (bottom-top) / (4*step));
       for (let k = 0; k <= 4; k++) {
         add('text', {x:j ? right+8 : left-8, y:bottom-k*(bottom-top)/4+4,
           'text-anchor':j ? 'start' : 'end', class:cls}, format(base+k*step));
       }
-      const gap = i => !byPage && (axis[i] === axis[i-1] || axis[i] - axis[i-1] > 180000);
+      const gap = i => !byPage && (periodData ? points[i].break_before : axis[i] === axis[i-1] || axis[i] - axis[i-1] > 180000);
       const path = xs.map((x,i) => (!i || gap(i) ? 'M' : 'L') + x + ',' + ys[i]).join(' ');
       add('path', {d:path, class:'series '+cls});
       xs.forEach((x,i) => {
@@ -254,46 +284,43 @@
   function renderChart() {
     const previous = cursor >= 0 && cursor < points.length - 1 ? points[cursor] : null;
     const page = lastUsbSnapshot;
-    const now = Date.now();
-    const last = observations.at(-1);
-    const newerPage = page?.transport_verified && page.records.length && observations.length &&
-      Date.parse(page.observed_at) - Date.parse(last.first_observed_at) > 600000;
-    if (!manual) {
-      range = !last || newerPage ? 'page' :
-        timeOf(last) >= now - 6 * 3600000 && timeOf(last) <= now ? '6' : '0';
-    }
     const byPage = range === 'page';
-    bounds = Number(range) > 0 ? [now - Number(range) * 3600000, now] : null;
-    for (const b of $('ranges').children) b.setAttribute('aria-pressed', String(b.dataset.range === range));
-    points = byPage ? page?.records || [] : !bounds ? observations :
-      observations.filter(r => timeOf(r) >= bounds[0] && timeOf(r) <= now);
+    bounds = periodData ? [periodData.start, periodData.end] : null;
+    for (const b of document.querySelectorAll('[data-range]')) {
+      b.setAttribute('aria-pressed', String(b.dataset.range === range));
+    }
+    points = byPage ? page?.records || [] : periodData?.points ?? observations;
     $('chart-body').hidden = !points.length;
     let basis, summary;
     if (byPage) {
-      basis = page ? (page.transport_verified ? 'USB' : 'Imported') + ' page ' + page.page + ' · Storage address order, not time' : 'No saved USB page';
-      summary = points.length ? points.length + (points.length === 1 ? ' stored record.' : ' stored records.')
-        : page ? 'No records on this page. Choose Recent for confirmed additions.'
-        : $('pending').hidden ? 'Connect the FreeTec to collect its first page.' : 'Waiting for the logger reset.';
+      basis = page ? (page.transport_verified ? 'USB' : 'Import') + tr(' · Seite ', ' · Page ') +
+        page.page + tr(' · Nach Adresse sortiert', ' · Address order') :
+        tr('Keine USB-Seite gespeichert', 'No saved USB page');
+      summary = points.length ? tr('Messwerte: ', 'Readings: ') + points.length :
+        tr('Keine Messwerte auf dieser Seite.', 'No readings on this page.');
     } else {
-      const period = bounds ? 'Last ' + range + 'h' : 'Recent';
-      const estimates = points.filter(r => r.estimated_at).length;
-      basis = period + ' · Local time · ' + (estimates ? 'Est. = estimated from logger interval' : 'First seen by PC');
-      if (estimates && estimates < points.length) basis += ' · PC = first seen';
+      const names = {'1':tr('Letzte Stunde','Last hour'), '6':tr('Letzte 6 Stunden','Last 6 hours'),
+        '24':tr('Letzte 24 Stunden','Last 24 hours'), week:tr('Letzte 7 Tage','Last 7 days'),
+        month:tr('Letzter Monat','Last month'), year:tr('Letztes Jahr','Last year'), '0':tr('Verlauf','Recent')};
+      const count = periodData?.count ?? points.length;
+      const estimates = periodData?.estimates ?? points.filter(r => r.estimated_at).length;
+      basis = names[range] + tr(' · Ortszeit',' · Local time');
       if (bounds) basis += ' · ' + bounds.map(date).join(' – ');
-      else if (last) basis += ' · ' + localTime(points[0]) + ' – ' + localTime(last);
       if (points.length) {
-        summary = points.length + (points.length === 1 ? ' confirmed addition.' : ' confirmed additions.');
-        if (estimates) summary += ' Estimated times: ' + estimates + '.';
-        if (points.length > 1 && timeOf(points[0]) === timeOf(points.at(-1))) summary += ' First seen together in one PC read.';
-        else if (points.length === 1) summary += ' ' + pointLabel(points[0]) + '.';
-        else if (bounds) summary += ' First to last: ' + localTime(points[0]) + ' – ' + localTime(points.at(-1)) + '.';
+        summary = tr('Messwerte: ', 'Readings: ') + count.toLocaleString(locale);
+        if (estimates) summary += tr(' · Zeit geschätzt: ', ' · Estimated times: ') + estimates.toLocaleString(locale);
+        if (count > points.length) summary += tr(' · Diagramm zeigt Stützpunkte und Extremwerte', ' · Chart shows selected points and extrema');
+        if (periodData?.gaps) summary += tr(' · Lücken: ', ' · Gaps: ') + periodData.gaps.toLocaleString(locale);
+        summary += tr(' · Daten von ', ' · Data from ') + localTime(points[0]) +
+          tr(' bis ', ' to ') + localTime(points.at(-1));
       } else {
-        summary = last ? 'No additions in the last ' + range + 'h. Latest: ' + pointLabel(last) + '. Choose Recent to inspect.'
-          : 'No confirmed additions yet. Choose USB page for stored records without timestamps.';
+        summary = tr('Keine neuen Werte im gewählten Zeitraum. Siehe Verlauf oder USB-Seite.',
+          'No additions in this period. See Recent or USB page.');
       }
-      if (observations.length === observationLimit) summary += ' Limited to the latest 2,000 additions.';
+      if (!bounds && count === observationLimit) summary += tr(' · Letzte 2.000 Werte', ' · Latest 2,000 readings');
     }
-    $('basis').textContent = basis + ' · Exact sensor times unknown';
+    $('limit-note').hidden = !points.some(r => r.humidity_rh <= 11);
+    $('basis').textContent = basis + tr(' · Genaue Messzeiten unbekannt', ' · Exact sample times unknown');
     const status = $('usb-observation-status');
     if (status.textContent !== summary) status.textContent = summary;
     if (!points.length) {
@@ -308,19 +335,17 @@
     }
     cursor = previous ? points.findIndex(p => p.address === previous.address && p.first_observed_at === previous.first_observed_at) : -1;
     if (cursor < 0) cursor = points.length-1;
-    const labels = points.map(r => (byPage ? 'Address ' : pointLabel(r) + ' · #') + r.address);
+    const labels = points.map(r => (byPage ? tr('Adresse ', 'Address ') : pointLabel(r) + ' · #') + r.address);
     const select = $('point');
     if (select.length !== labels.length || labels.some((label, i) => select.options[i].textContent !== label)) {
       select.replaceChildren(...labels.map((label,i) => new Option(label,i)));
     }
     drawChart();
   }
-  $('ranges').onclick = e => {
-    if (!e.target.dataset.range) return;
-    manual = true;
-    range = e.target.dataset.range;
-    cursor = -1;
-    renderChart();
+  $('archive-views').onclick = $('ranges').onclick = async e => {
+    const next = e.target.dataset.range;
+    if (!next || next === range || busy) return;
+    await refresh(next);
   };
   $('point').onchange = e => selectRecord(e.target.selectedIndex);
   $('trend').onkeydown = e => {
@@ -330,8 +355,29 @@
     }
   };
   new ResizeObserver(drawChart).observe($('trend'));
-  async function refreshObservations(signal) {
+  async function refreshObservations(signal, requested) {
     try {
+      if (requested === 'page') {
+        periodData = null;
+        return true;
+      }
+      if (requested !== '0') {
+        const end = Date.now(), start = periodStart(requested, end);
+        const data = await get(`/api/usb-window?start=${start}&end=${end}`, signal);
+        if (data.start !== start || data.end !== end || !Array.isArray(data.points) ||
+            data.points.length > 2880 || !Number.isSafeInteger(data.count) ||
+            data.count < data.points.length || (data.count > 0) !== !!data.points.length ||
+            !Number.isSafeInteger(data.estimates) || data.estimates < 0 || data.estimates > data.count ||
+            (data.count && (!number(data.mean_t) || !number(data.mean_h))) ||
+            !data.points.every(r => r && Number.isSafeInteger(r.address) && number(r.temperature_c) &&
+              number(r.humidity_rh) && r.humidity_rh >= 0 && r.humidity_rh <= 100 &&
+              typeof r.break_before === 'boolean' && timeOf(r) >= start && timeOf(r) <= end &&
+              Number.isFinite(Date.parse(r.first_observed_at)) && Number.isFinite(Date.parse(r.observed_after)))) {
+          throw new Error('Invalid archive window');
+        }
+        periodData = data;
+        return true;
+      }
       const payload = await get(`/api/usb-observations?limit=${observationLimit}`, signal);
       const basis = 'pc_observed_new_record';
       const utc = value => typeof value === 'string' && /(?:Z|\+00:00)$/.test(value) && Number.isFinite(Date.parse(value));
@@ -352,6 +398,7 @@
         throw new Error('Invalid USB observations');
       }
       observations = records;
+      periodData = null;
       return true;
     } catch {
       return false;
@@ -366,12 +413,12 @@
   };
   $('cancel-clear').onclick = () => dialog.close();
   dialog.oncancel = event => { if (busy) event.preventDefault(); };
-  dialog.onclose = refresh;
+  dialog.onclose = () => refresh();
   $('confirm-clear').onclick = async () => {
     if (busy || !dialog.open || !clearToken) return;
     busy = $('confirm-clear').disabled = $('cancel-clear').disabled = true;
     $('clear-error').textContent = '';
-    $('confirm-clear').textContent = 'Deleting…';
+    $('confirm-clear').textContent = tr('Wird gelöscht …', 'Deleting…');
     try {
       const response = await fetch('/api/clear-usb', {
         method:'POST', redirect:'error', signal:AbortSignal.timeout(30000),
@@ -380,51 +427,109 @@
       });
       const result = await response.json();
       if (response.status !== 200 || result.device_erased !== false) {
-        $('clear-error').textContent = result.error || 'Could not clear USB history. Cancel and refresh before retrying.';
+        $('clear-error').textContent = response.status === 409
+          ? tr('USB-Abfrage läuft. Bitte nach Abschluss erneut versuchen.', 'USB read in progress. Try again when it finishes.')
+          : tr('Löschen fehlgeschlagen. Bitte abbrechen und die Ansicht aktualisieren.', 'Could not delete history. Cancel and refresh.');
         return;
       }
       observations = [];
+      periodData = null;
       clearToken = null;
       $('clear-usb').disabled = true;
       renderUsbSnapshot(null);
-      manual = false;
+      range = '24';
       chartKey = undefined;
       renderChart();
-      $('usb-status').textContent = $('last-read').textContent = 'No saved capture';
-      $('clear-result').textContent = 'PC USB history cleared. The logger’s memory was not erased.';
+      $('usb-status').textContent = $('last-read').textContent = tr('Keine gespeicherte Abfrage', 'No saved read');
+      $('clear-result').textContent = tr('USB-Verlauf auf dem PC gelöscht. Der Gerätespeicher blieb unverändert.', 'PC USB history deleted. Logger memory was not erased.');
       dialog.close();
     } catch {
-      $('clear-error').textContent = 'Deletion could not be verified. Cancel and refresh before trying again.';
+      $('clear-error').textContent = tr('Löschen nicht bestätigt. Bitte abbrechen und die Ansicht aktualisieren.', 'Deletion not confirmed. Cancel and refresh.');
     } finally {
       busy = $('confirm-clear').disabled = $('cancel-clear').disabled = false;
-      $('confirm-clear').textContent = 'Delete PC history';
+      $('confirm-clear').textContent = tr('PC-Verlauf löschen', 'Delete PC history');
     }
   };
-  async function refreshCollector(signal) {
-    const node = $('collector');
+  let canRetry = false, checkingStatus = false;
+  function showCollector({collection, clear_token, awaiting_reset}) {
+    const node = $('collector'), button = $('refresh');
+    clearToken = typeof clear_token === 'string' ? clear_token : null;
+    canRetry = !!(collection && clearToken);
+    $('pending').hidden = awaiting_reset !== true;
+    const active = ['checking','reading'].includes(collection?.state);
+    button.textContent = !canRetry ? tr('Aktualisieren', 'Refresh') : active ? tr('Läuft …', 'Working…') :
+      collection.state === 'waiting' ? tr('Erneut versuchen', 'Retry') : tr('Jetzt auslesen', 'Read now');
+    button.title = canRetry ? tr('Neue USB-Abfrage starten', 'Start a new USB read') : tr('Gespeicherte Messwerte aktualisieren', 'Reload saved readings');
+    button.dataset.active = String(canRetry && active);
+    button.disabled = busy || (canRetry && active);
     node.dataset.state = 'waiting';
+    if (!collection) node.textContent = tr('Gespeicherter Verlauf · Browseransicht', 'Saved history · Browser view');
+    else if (collection.state === 'checking') node.textContent = tr('USB-Gerät wird gesucht …', 'Searching for USB logger…');
+    else if (collection.state === 'reading') node.textContent = tr('Messwerte werden ausgelesen …', 'Reading measurements…');
+    else if (awaiting_reset) node.textContent = tr('USB-Import pausiert · Zurücksetzen ausstehend', 'USB import paused · Awaiting reset');
+    else if (collection.state === 'waiting') {
+      const message = collection.message || '';
+      node.textContent = message.startsWith('No unique') ? tr('Kein eindeutiges USB-Gerät · Automatische Suche aktiv', 'Connect one USB logger · Searching automatically')
+        : message.includes('timed out') ? tr('Zeitüberschreitung · Neuer Versuch folgt', 'Read timed out · Retrying automatically')
+        : message.startsWith('History cleared') ? tr('Verlauf gelöscht · Warten auf neue Messwerte', 'History cleared · Waiting for new readings')
+        : message.includes('save') || message.includes('previous native') ? tr('Lokale Daten nicht verfügbar · Neuer Versuch folgt', 'Local data unavailable · Retrying automatically')
+        : tr('USB-Abfrage fehlgeschlagen · Neuer Versuch folgt', 'USB read failed · Retrying automatically');
+    } else if (collection.state === 'captured' && Date.now() >= Date.parse(collection.observed_at)
+        && Date.now() - Date.parse(collection.observed_at) < 100000) {
+      node.dataset.state = 'ok';
+      node.textContent = tr('USB verbunden · Abfrage jede Minute', 'USB connected · Reading every minute');
+    } else node.textContent = tr('USB-Abfrage überfällig · Gespeicherter Verlauf', 'USB read overdue · Saved history');
+  }
+  async function refreshCollector(signal) {
     try {
-      const {collection, clear_token, awaiting_reset} = await get('/api/status', signal);
-      clearToken = typeof clear_token === 'string' ? clear_token : null;
-      $('pending').hidden = awaiting_reset !== true;
-      if (awaiting_reset) node.textContent = 'USB import paused · Awaiting reset';
-      else if (!collection) node.textContent = 'Saved history · Browser view';
-      else if (collection.state === 'checking') node.textContent = 'Checking USB…';
-      else if (collection.state === 'waiting') node.textContent = collection.message === 'No unique matching FreeTec USB logger was available.'
-        ? 'Connect one FreeTec via USB · Retrying every minute'
-        : collection.message + ' Retrying every minute.';
-      else if (collection.state === 'captured' && Date.now() >= Date.parse(collection.observed_at)
-          && Date.now() - Date.parse(collection.observed_at) < 100000) {
-        node.dataset.state = 'ok';
-        node.textContent = 'USB read successful · Polling every minute';
-      } else node.textContent = 'USB read overdue · Saved history';
+      showCollector(await get('/api/status', signal));
     } catch {
       clearToken = null;
-      node.textContent = 'Server unavailable · Saved history';
+      canRetry = false;
+      $('collector').dataset.state = 'waiting';
+      $('collector').textContent = tr('Server nicht erreichbar · Gespeicherter Verlauf', 'Server unavailable · Saved history');
+      $('refresh').textContent = tr('Aktualisieren', 'Refresh');
+    }
+  }
+  // Check only the lightweight state between full archive refreshes.
+  async function watchCollector() {
+    if (busy || checkingStatus || dialog.open || document.hidden || !canRetry) return;
+    checkingStatus = true;
+    try {
+      const status = await get('/api/status', AbortSignal.timeout(4000));
+      if (busy || dialog.open) return;
+      showCollector(status);
+      if (status.collection?.state === 'captured' &&
+          status.collection.observed_at !== lastUsbSnapshot?.observed_at) await refresh();
+    } catch {
+      // The regular refresh handles server errors and keeps the last chart.
+    } finally { checkingStatus = false; }
+  }
+  async function retry() {
+    if (!canRetry) return refresh();
+    if (busy || dialog.open) return;
+    busy = $('refresh').disabled = $('clear-usb').disabled = true;
+    $('collector').textContent = tr('USB-Gerät wird gesucht …', 'Searching for USB logger…');
+    $('collector').dataset.state = 'waiting';
+    let accepted = false;
+    try {
+      const result = await fetch('/api/retry-usb', {
+        method:'POST', redirect:'error', signal:AbortSignal.timeout(5000),
+        headers:{'Content-Type':'application/json','X-FreeTec-Token':clearToken},
+        body:JSON.stringify({action:'retry'})
+      });
+      accepted = result.status === 202;
+      if (accepted) await new Promise(resolve => setTimeout(resolve, 350));
+    } catch {
+      // Reload the session before allowing another manual attempt.
+    } finally {
+      busy = false;
+      await refresh();
+      if (!accepted) $('collector').textContent = tr('Abfrage nicht gestartet · Bitte erneut versuchen', 'Read not started · Please try again');
     }
   }
   async function refreshLive(signal) {
-    $('connection').textContent = 'Refreshing the CSV archive…';
+    $('connection').textContent = tr('CSV-Archiv wird aktualisiert …', 'Refreshing CSV archive…');
     try {
       const [status, payload, stats] = await Promise.all([
         get('/api/status', signal),
@@ -437,77 +542,91 @@
       const latest = readings[readings.length - 1];
       $('temperature').textContent = format(latest?.temperature_c);
       $('humidity').textContent = format(latest?.humidity_pct);
-      $('recorded-at').textContent = latest ? date(latest.timestamp) : 'No timestamp available';
-      $('source').textContent = `Source: ${latest && typeof latest.source === 'string' ? latest.source : 'unavailable'}`;
+      $('recorded-at').textContent = latest ? date(latest.timestamp) : tr('Keine Zeitangabe vorhanden', 'No timestamp available');
+      $('source').textContent = `${tr("Quelle", "Source")}: ${latest && typeof latest.source === 'string' ? latest.source : tr('unbekannt', 'unknown')}`;
       ['temperature', 'humidity'].forEach(channel => {
         const metric = stats[channel === 'temperature' ? 'temperature_c' : 'humidity_pct'];
         ['min', 'mean', 'max'].forEach(key => {
           $(`${channel}-${key}`).textContent = format(metric?.[key]);
         });
       });
-      plot('temperature-chart', readings, 'temperature_c', 'Temperature', '°C');
-      plot('humidity-chart', readings, 'humidity_pct', 'Relative humidity', '% RH');
-      $('coverage').textContent = `${stats.count} stored live ${stats.count === 1 ? 'reading' : 'readings'}. Charts: latest ${readings.length}. Statistics: all live records.`;
+      plot('temperature-chart', readings, 'temperature_c', tr('Temperatur', 'Temperature'), '°C');
+      plot('humidity-chart', readings, 'humidity_pct', tr('Relative Luftfeuchtigkeit', 'Relative humidity'), tr('% r. F.', '% RH'));
+      $('coverage').textContent = tr('Gespeicherte Messwerte: ', 'Stored readings: ') + stats.count + tr(' · Im Diagramm: ', ' · Plotted: ') + readings.length + tr(' · Statistik über das gesamte CSV-Archiv.', ' · Statistics cover the whole CSV archive.');
       const tbody = $('readings');
       tbody.replaceChildren();
       if (!readings.length) {
-        const tr = document.createElement('tr');
+        const row = document.createElement('tr');
         const td = document.createElement('td');
         td.colSpan = 4;
         td.className = 'table-empty';
-        td.textContent = 'No timestamped live readings are stored in the separate CSV archive.';
-        tr.append(td); tbody.append(tr);
+        td.textContent = tr('Noch keine Messwerte im separaten CSV-Archiv.', 'No readings in the separate CSV archive.');
+        row.append(td); tbody.append(row);
       } else {
         readings.slice(-10).reverse().forEach(r => {
-          const tr = document.createElement('tr');
-          [date(r.timestamp), `${format(r.temperature_c)} °C`, `${format(r.humidity_pct)} % RH`, typeof r.source === 'string' ? r.source : 'Unavailable'].forEach(value => {
-            const td = document.createElement('td'); td.textContent = value; tr.append(td);
+          const row = document.createElement('tr');
+          [date(r.timestamp), `${format(r.temperature_c)} °C`, `${format(r.humidity_pct)} ${tr("% r. F.", "% RH")}`, typeof r.source === 'string' ? r.source : tr('Unbekannt', 'Unknown')].forEach(value => {
+            const td = document.createElement('td'); td.textContent = value; row.append(td);
           });
-          tbody.append(tr);
+          tbody.append(row);
         });
       }
       const older = latest && Date.now() - Date.parse(latest.timestamp) > 5 * 60 * 1000;
       $('data-notice').hidden = !older;
-      $('data-notice').textContent = older ? 'The latest stored reading is more than 5 minutes old. These are historical records, not a current device measurement.' : '';
-      $('connection').textContent = 'Local CSV archive available.';
+      $('data-notice').textContent = older ? tr('Der letzte Messwert ist älter als fünf Minuten. Die Anzeige zeigt keine aktuelle Messung.', 'Latest reading over five minutes old. These are historical data.') : '';
+      $('connection').textContent = tr('Lokales CSV-Archiv verfügbar.', 'Local CSV archive available.');
       hasLiveSnapshot = true;
     } catch {
-      $('connection').textContent = 'CSV archive unavailable or returned invalid data.';
+      $('connection').textContent = tr('CSV-Archiv nicht verfügbar oder ungültig.', 'CSV archive unavailable or invalid.');
       $('data-notice').hidden = false;
-      $('data-notice').textContent = hasLiveSnapshot ? 'Refresh failed. Displayed readings are the last successful archive response, not current measurements. Check the local server and refresh.' : 'No records could be loaded. Start the local server, then refresh. No measurements have been generated.';
+      $('data-notice').textContent = hasLiveSnapshot ? tr('Aktualisierung fehlgeschlagen. Angezeigt werden die zuletzt geladenen Archivdaten.', 'Refresh failed. Showing the last loaded archive.') : tr('Keine Messwerte geladen. Bitte den lokalen Server prüfen und die Ansicht aktualisieren.', 'No readings loaded. Check the local server and refresh.');
     }
   }
-  async function refresh() {
+  async function refresh(requested = range) {
     if (busy || dialog.open) return;
     busy = true;
     $('clear-usb').disabled = true;
     $('refresh').disabled = true;
+    const buttons = document.querySelectorAll('[data-range]');
+    for (const button of buttons) button.disabled = true;
+    if (requested !== range) $('usb-observation-status').textContent = tr('Verlauf wird geladen …', 'Loading history…');
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 10000);
     try {
       const signal = controller.signal;
-      const [, ok] = await Promise.all([refreshUsb(signal), refreshObservations(signal),
+      const [, ok] = await Promise.all([refreshUsb(signal), refreshObservations(signal, requested),
         refreshCollector(signal), $('csv').open && refreshLive(signal)]);
       const s = lastUsbSnapshot;
-      $('last-read').textContent = s ? (s.transport_verified ? 'Last USB read: ' : 'Imported capture: ') + date(s.observed_at) : 'No saved capture';
-      const key = JSON.stringify([observations, s?.observed_at, ok, $('usb-status').dataset.error, $('pending').hidden]);
-      if (key !== chartKey || bounds) {
+      $('last-read').textContent = s ? (s.transport_verified ? tr('Letzte USB-Abfrage: ', 'Last USB read: ') : tr('Importiert: ', 'Imported: ')) + date(s.observed_at) : tr('Keine gespeicherte Abfrage', 'No saved read');
+      if (ok && requested !== range) {
+        range = requested;
+        cursor = -1;
+      }
+      const key = JSON.stringify([range, range === '0' ? observations : null, s?.observed_at, ok, $('usb-status').dataset.error, $('pending').hidden]);
+      if (key !== chartKey || bounds || requested !== range) {
         renderChart();
         chartKey = key;
       }
       $('warning').hidden = ok && !$('usb-status').dataset.error;
     } finally {
+      lastRefresh = Date.now();
       clearTimeout(timeout);
+      for (const button of buttons) button.disabled = false;
       busy = false;
       $('clear-usb').hidden = !clearToken;
       $('clear-usb').disabled = false;
-      $('refresh').disabled = false;
+      $('refresh').disabled = canRetry && $('refresh').dataset.active === 'true';
     }
   }
-  $('refresh').addEventListener('click', refresh);
+  $('refresh').addEventListener('click', retry);
+  setInterval(watchCollector, 2000);
   $('csv').ontoggle = () => { if ($('csv').open) refresh(); };
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
-  setInterval(() => { if (!document.hidden) refresh(); }, 15000);
-  setTimeout(refresh, 2000);
+  let lastRefresh = 0;
+  setInterval(() => {
+    const interval = ['week','month','year'].includes(range) && !$('csv').open ? 60000 : 15000;
+    if (!document.hidden && Date.now() - lastRefresh >= interval) refresh();
+  }, 5000);
+
   refresh();
 })();

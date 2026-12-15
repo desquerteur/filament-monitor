@@ -3,7 +3,7 @@
 param()
 $ErrorActionPreference = 'Stop'
 if (-not (Get-Command gh -ErrorAction SilentlyContinue)) {
-    throw 'Install/authenticate GitHub CLI to read releases from this private repository.'
+    throw 'Install GitHub CLI to check releases, or use the public GitHub releases page.'
 }
 $raw = & gh api repos/desquerteur/filament-monitor/releases/latest 2>$null
 if ($LASTEXITCODE -ne 0) {
@@ -22,5 +22,5 @@ if ($release.html_url -notlike 'https://github.com/desquerteur/filament-monitor/
     url = $release.html_url
     assets = @($release.assets | Select-Object name, size)
     installationEnabled = $false
-    reason = 'No supported signed/checksummed update package and verified hardware recovery procedure yet.'
+    reason = 'Manual Windows setup only. Firmware updates are not supported.'
 } | ConvertTo-Json -Depth 4

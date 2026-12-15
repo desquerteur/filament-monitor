@@ -62,16 +62,17 @@ class ClearTests(unittest.TestCase):
 
     def test_clear_requires_same_origin_single_use_token_and_json(self):
         self.add(0, snapshot(2, [100]))
-        with make_server(self.store, port=0, collection=Poller()) as server:
+        poller = Poller()
+        with make_server(self.store, port=0, collection=poller) as server:
             thread = threading.Thread(target=server.serve_forever, daemon=True)
             thread.start()
             host, port = server.server_address
             origin = f"http://{host}:{port}"
 
-            def request(headers, body=None):
+            def request(headers, body=None, path="/api/clear-usb"):
                 with closing(http.client.HTTPConnection(host, port, timeout=4)) as conn:
                     conn.request("GET" if body is None else "POST",
-                                 "/api/status" if body is None else "/api/clear-usb",
+                                 "/api/status" if body is None else path,
                                  body=body, headers=headers)
                     reply = conn.getresponse()
                     return reply.status, json.loads(reply.read())
@@ -81,6 +82,14 @@ class ClearTests(unittest.TestCase):
                 headers = {"Origin": origin, "Content-Type": "application/json",
                            "X-FreeTec-Token": token}
                 body = json.dumps({"confirm": "CLEAR USB HISTORY"})
+                retry = json.dumps({"action": "retry"})
+                path = "/api/retry-usb"
+                self.assertEqual(request(headers, body, path)[0], 400)
+                self.assertEqual(request({**headers, "X-FreeTec-Bridge": "1"}, retry, path)[0], 405)
+                self.assertEqual(request({**headers, "X-FreeTec-Token": "invalid"}, retry, path)[0], 403)
+                self.assertFalse(poller.wake.is_set())
+                self.assertEqual(request(headers, retry, path)[0], 202)
+                self.assertTrue(poller.wake.is_set())
                 for key in (*headers, "Host"):
                     self.assertEqual(request({**headers, key: "invalid"}, body)[0], 403)
                 self.assertEqual(request(headers, "{}")[0], 400)

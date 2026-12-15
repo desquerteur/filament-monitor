@@ -10,7 +10,9 @@ if ((Get-Content "$root\pyproject.toml" -Raw) -notmatch '(?m)^version = "(\d+\.\
     throw 'Expected a three-part numeric version in pyproject.toml.'
 }
 $version = $Matches[1]
-$name = "FreeTec-Monitor-$version-x64-Setup.exe"
+& node "$PSScriptRoot\Build-Icon.cjs"
+if ($LASTEXITCODE -ne 0) { throw 'Windows icon export failed.' }
+$name = "Temperatursensor-$version-x64-Setup.exe"
 
 function Get-Archive($file, $url, $digest) {
     $path = Join-Path $work $file
@@ -32,11 +34,11 @@ try {
     [IO.Compression.ZipFile]::ExtractToDirectory($nsis, $temp)
     # Relative to python314.dll, not the current directory. Do not load site or PYTHONPATH.
     Set-Content -Encoding ascii "$stage\runtime\python314._pth" "python314.zip`n.`n.."
-    $modules = '__init__','__main__','desktop','device_capture','freetec','lan_bridge','server','storage','usb_probe'
+    $modules = '__init__','__main__','desktop','device_capture','freetec','history','lan_bridge','server','storage','usb_probe'
     foreach ($module in $modules) {
         Copy-Item "$root\filament_monitor\$module.py" "$stage\filament_monitor"
     }
-    foreach ($asset in 'app.js','index.html','styles.css') {
+    foreach ($asset in 'app.js','language.js','index.html','styles.css','logo.svg','thermometer-red.ico') {
         Copy-Item "$root\web\$asset" "$stage\web"
     }
     # Uninstall only files this installer supplies, never recursive user-data trees.

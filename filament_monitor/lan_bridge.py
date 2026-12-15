@@ -22,9 +22,13 @@ _JSON = "application/json; charset=utf-8"
 _CONTENT_TYPES = {
     "/": "text/html; charset=utf-8",
     "/styles.css": "text/css; charset=utf-8",
+    "/logo.svg": "image/svg+xml",
+    "/thermometer-red.ico": "image/x-icon",
+    "/language.js": "text/javascript; charset=utf-8",
     "/app.js": "text/javascript; charset=utf-8",
     "/api/status": _JSON,
     "/api/usb-snapshot": _JSON,
+    "/api/usb-window": _JSON,
     "/api/usb-observations": _JSON,
     "/api/readings": _JSON,
     "/api/stats": _JSON,
@@ -167,7 +171,7 @@ def make_handler(profile: LanProfile, password: str) -> type[BaseHTTPRequestHand
                 return False
             if not _authenticated(self.headers.get_all("Authorization", []), expected):
                 self.send_bytes(401, b"Authentication required.\n", "text/plain; charset=utf-8",
-                                (("WWW-Authenticate", 'Basic realm="FilamentMonitorWiFi"'),))
+                                (("WWW-Authenticate", 'Basic realm="Temperatursensor"'),))
                 return False
             if self.command != "GET":
                 self.send_bytes(405, b"Only GET is allowed.\n", "text/plain; charset=utf-8",

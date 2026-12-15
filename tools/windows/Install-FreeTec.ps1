@@ -9,7 +9,7 @@ $windowed = Join-Path (Split-Path $python) 'pythonw.exe'
 if (!(Test-Path $windowed)) { throw 'Missing pythonw.exe.' }
 $shell = New-Object -ComObject WScript.Shell
 foreach ($location in 'Desktop','Programs') {
-    $file = Join-Path ([Environment]::GetFolderPath($location)) 'FreeTec Monitor.lnk'
+    $file = Join-Path ([Environment]::GetFolderPath($location)) 'Temperatursensor.lnk'
     $link = $shell.CreateShortcut($file)
     if ((Test-Path $file) -and ($link.WorkingDirectory -ne $root -or $link.Arguments -ne '-E -S -m filament_monitor.desktop')) {
         throw "Unrelated shortcut already exists: $file"
@@ -17,8 +17,15 @@ foreach ($location in 'Desktop','Programs') {
     $link.TargetPath = $windowed
     $link.WorkingDirectory = $root
     $link.Arguments = '-E -S -m filament_monitor.desktop'
-    $link.Description = 'FreeTec Monitor | USB temperature and humidity'
-    $link.IconLocation = "$env:SystemRoot\System32\perfmon.exe,0"
+    $link.Description = 'Temperatursensor | Temperatur und Luftfeuchtigkeit über USB'
+    $link.IconLocation = "$root\web\thermometer-red.ico,0"
     $link.Save()
+    $old = Join-Path ([Environment]::GetFolderPath($location)) 'FreeTec Monitor.lnk'
+    if (Test-Path $old) {
+        $prior = $shell.CreateShortcut($old)
+        if ($prior.WorkingDirectory -eq $root -and $prior.Arguments -eq $link.Arguments) {
+            Remove-Item -LiteralPath $old
+        }
+    }
     Write-Output $file
 }

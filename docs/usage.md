@@ -139,7 +139,19 @@ The real Android test used a temporary ADB USB reverse mapping from phone port 8
 
 ## Interactive USB observation graphs
 
-The USB panel has two views: selected-page stored records (exact values by record index, original sample times unknown), and confirmed additions first observed by this PC. Hover/tap a graph or use its keyboard-accessible selector for exact values and UTC capture bounds. Multiple records may share a PC capture time. The comparison chart uses local time, with the actual USB capture window in UTC. **Est.** marks an estimated sample time; **PC** marks only the first observation. Time ranges, statistics and cursor positions use the displayed time. Choose 1h, 6h or 24h ending at the current PC time, Recent for up to 2,000 additions from the last 2,049 captures, or USB page for the latest stored page in address order. Statistics follow the selection. Gaps over three minutes break the traces. When the latest native page has records but no recent additions, the default switches to the page. CSV stays collapsed.
+The dashboard defaults to German. Select **English** or **Deutsch** in the header. The choice is saved in this browser profile for this local address. Changing languages keeps the current range; a normal launch starts on **24 h**. Windows setup stays German and pre-browser startup errors are bilingual.
+
+The six periods are **1 h**, **6 h**, **24 h**, **7 days**, **1 month**, **1 year**. They run to now, not to the last sample. A week is 168 hours; month and year subtract calendar months in local time, clamping to the last valid day. Every period reads the full matching PC archive, not just the recent list. Empty portions stay empty; the summary gives first and last available times. These ranges do not delete older records. **Recent / Verlauf** below the plot retains its separate cap of 2,000 additions from the latest 2,049 captures. **USB page / USB-Seite** shows the last page in address order without sample times.
+
+**Est. / Geschätzt** indicates an interval-based estimate. **PC** indicates first observation, not measurement. Inspect paired readings by hover, touch or keyboard. Displayed times are local, API timestamps UTC. Gaps over three minutes and simultaneous records break lines. Statistics use all confirmed additions in the period. When there are more than 2,000, each of 480 time buckets contributes the first, last and both channels' minimum and maximum records, with duplicates removed. The selector inspects those actual paired records rather than interpolated samples. The CSV archive is separate.
+
+**Archive indexing.** On upgrade SQLite derives an indexed table from stored USB snapshots without rewriting those snapshots. New captures update it in the same transaction. Clearing local USB history clears the index too. The read-only GET endpoint `/api/usb-window?start=...&end=...` takes inclusive Unix milliseconds spanning up to 367 days. The counts, means, estimates and gaps cover the entire window; up to 2,880 paired points include break flags. The older observations endpoint still serves Recent.
+
+**How often to reconnect.** The current reader can address 255 pages × 64 four-byte slots = 16,320 positions, an upper bound of 11 days 8 hours at one minute per record from empty. This is a calculation, not verified usable capacity. Reconnect at least weekly and more often near the final page. Reading does not free slots. Do not rely on recovering a wrap, detecting an entire missed cycle, or indefinite unattended logging. Month and year views depend on the PC archive.
+
+The left temperature axis adapts to visible values. Relative humidity starts at 10–50% and expands outward as needed. This is not a sensor setting. The [manufacturer manual, page 39](https://microsites.pearl.de/storage/rel/52/237919.pdf) specifies 10–99% RH. The USB chart flags values at or near the lower limit (11% or less) as indicative.
+
+The desktop polls for a matching Windows HID path about every three seconds while idle. Changes wake the collector. Only a fresh, profile-verified worker may read data. Normal reads resume a minute after success; a present but busy logger is retried after ten seconds. **Erneut versuchen** or **Jetzt auslesen** requests an immediate read through a same-origin, session-token protected POST to `/api/retry-usb`. Multiple pending requests coalesce. A read already underway must finish first. A browser without desktop controls can only refresh saved data; the WLAN bridge cannot request a read.
 
 The desktop shortcut launches a dedicated app window using the installed browser. The desktop server adds a collection field to /api/status (checking, waiting or captured); the plain server returns null. This reports capture attempts, not continuous connectivity. The legacy device fields remain unverified. The desktop and CLI share a Windows collector lease. If the port or collector is busy, close the previous monitor before opening another.
 
@@ -172,8 +184,8 @@ The helper requires a locally prepared TLS certificate matching the PC address, 
 
 ## Clearing history and battery logging
 
-**PC only.** In the installed desktop dashboard, choose **Clear PC USB history…**.
-Cancel leaves data untouched. **Delete PC history** permanently removes all
+**PC only.** In the installed desktop dashboard, choose **USB-Verlauf auf dem PC löschen …**.
+Cancel leaves data untouched. **PC-Verlauf löschen** permanently removes all
 USB snapshots (including file imports) and their derived observations from
 this database, not just the visible range. The poller and clear operation
 share a lock: a busy read can require a retry. The app remembers the last

@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <title>Temperatursensor</title>
+  <defs>
+    <path id="glass" d="M142 302V87a54 54 0 0 1 108 0v215a95 95 0 1 1-108 0Z"/>
+    <path id="scale" d="M78 123h64m-42 68h42m-64 68h64"/>
+    <path id="signal" d="M322 45a142 142 0 0 1 142 142m-142-72a72 72 0 0 1 72 72"/>
+  </defs>
+  <g stroke-linecap="round" stroke-linejoin="round">
+    <g fill="none" stroke="#ffffff" stroke-width="46">
+      <use href="#glass"/>
+      <use href="#scale"/>
+      <use href="#signal"/>
+      <circle cx="322" cy="187" r="23" stroke-width="14"/>
+    </g>
+    <g stroke="#303b47" stroke-width="32" fill="#ffffff">
+      <use href="#glass"/>
+      <use href="#scale"/>
+    </g>
+    <g fill="#dc1637">
+      <circle cx="196" cy="380" r="59"/>
+      <path d="M196 380V219" stroke="#dc1637" stroke-width="38"/>
+      <circle cx="322" cy="187" r="23"/>
+      <use href="#signal" fill="none" stroke="#dc1637" stroke-width="32"/>
+    </g>
+  </g>
+</svg>

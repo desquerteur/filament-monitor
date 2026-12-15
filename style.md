@@ -1,9 +1,15 @@
-# Filament Monitor visual system
+# Temperatursensor visual system
 
 ## Intent
 A local workshop instrument for inspecting stored filament-box measurements. Put saved USB captures first, with scope, read time, and unknown sample age foremost. Timestamped CSV readings remain a separate archive with their own charts and export. Neither surface claims an active sensor or generates readings.
 
 One instrument surface per dataset. Use borders and spacing to separate sections, not a grid of ornamental cards. No gradients, illustrations, remote images or animations.
+
+## Identity
+- Use the transparent local mark in `web/logo.svg` with the exact wordmark **Temperatursensor** in the existing heading face. Keep the device label separate.
+- Use graphite #303b47 for the thermometer and its three outside scale marks. Carmine #dc1637 connects the fluid, bulb and upper-right signal motif. The glass and outer keyline are white #ffffff. Keep the background transparent. At 32 px and below reinforce both the outline and white keyline.
+- Header: 60 px square with a 12 px gap. At 420 px and below, 40 px with an 8 px gap and 24 px heading. Use an empty image alt alongside the name.
+- Export square 16/20/24/32/40/48/64/96/128/256 px frames with tools/windows/Build-Icon.cjs. Use the same ICO for browser, window, shortcuts, Settings and setup. See docs/installer.md for build verification.
 
 ## Tokens
 - Paper: `#f5f7fa` — application background and the USB metric groups.
@@ -24,7 +30,7 @@ Maximum content width 1120px, centered. Spacing: 4, 8, 12, 16, 20, 24 and 32px. 
 - Put FreeTec polling status and last PC read above a single white comparison chart. Use a 32px title, 13px context and a 14px range bar with a 3px active underline. Collapse capture details and CSV separately.
 - Temperature: red #b63841, left axis. Humidity: blue #1369a8, right axis. Match each label and table row to the 2.3px trace. Thin #dbe3e9 grid, dashed #73899c cursor, white-edged paired markers. Selected values are 30px, 24px at narrow widths. Amber #855018 indicates waiting or unverified state.
 - Plot height 36vh bounded to 240–440px. Stack controls at 780px; keep both axes and shift the selector below paired values. Use 44px-tall controls. No remote assets. Use the Windows Performance Monitor icon on local shortcuts.
-- Use local time on the chart. Prefix selector entries with “Est.” for interval-derived times or “PC” for first observation. Explain the prefixes above the plot in muted 13px text. Show the selected estimate and device interval when available, local PC read time and exact UTC capture bounds below in wrapping 12px text. Do not rely on color to distinguish estimates. Separate gaps over three minutes and simultaneous records. The USB page uses storage addresses instead. The 1h, 6h and 24h axes span the full selected duration up to now, including empty stretches. Recent fits the latest available additions (up to 2,000). Show window bounds, sparse coverage and no-data guidance in text. Hover, touch, arrow keys, Home/End and the selector update both values together.
+- Use local time on the chart. Prefix selector entries with “Geschätzt” for interval-derived times or “PC” for first observation. Explain the prefixes in the footer. Show the selected estimate and device interval when available, local PC read time and local capture bounds below in wrapping 12px text. Do not rely on color to distinguish estimates. Separate gaps over three minutes and simultaneous records. The USB page uses storage addresses instead. The 1h, 6h and 24h axes span the full selected duration up to now, including empty stretches. Verlauf fits the latest available additions (up to 2,000). Show window bounds, sparse coverage and no-data guidance in text. Hover, touch, arrow keys, Home/End and the selector update both values together.
 - Earlier-page batches have a separate disclosure and address table, never invented timestamps. The pending hardware reset notice uses the warning wash above the chart. The manual reset guide and outlined PC-only action sit below the chart, with 14px type, 12px gaps and underlined blue help links.
 - Use a native modal for irreversible PC deletion. Initial focus: Cancel. Width 30rem with 16px viewport gutters, 20px padding, 14px corners, ink backdrop at 48%. Destructive ink #97323c, filled confirm button with white type and #792530 hover, stacked actions at 420px and below. Errors stay in the dialog; success is announced beside the PC action.
 
@@ -35,3 +41,11 @@ Maximum content width 1120px, centered. Spacing: 4, 8, 12, 16, 20, 24 and 32px. 
 - The FreeTec NC7004-675 was tested through the read-only USB path; a local API response is not a hardware connection. Firmware and Wi-Fi remain unverified.
 - CSV requests and export use `kind=live`. Archive charts show up to 50 returned samples; the recent table shows up to 10. Archive statistics describe the entire live dataset. USB records are excluded.
 - Visible 3px keyboard focus, native buttons and disclosure, semantic table headers, polite status announcements and no motion. No external fonts or network assets. No material-specific humidity targets or inferred safety claims.
+
+## Bilingual dashboard and axes
+- Default to the last 24 hours, even for an empty archive. Show 1 h, 6 h, 24 h, 7 days, 1 month and 1 year in order. Below 601 px arrange them in two rows of three. Put Recent and USB page in the secondary row below the summary. Keep local times; use de-DE or en-GB formats throughout.
+- The red temperature axis adapts to visible extrema with a minimum 0.8 °C span. The blue relative humidity axis includes 10–50% and expands to the next outer multiple of ten on either side. Use the same humidity bounds in CSV charts. Do not clamp readings.
+- Show a compact amber note for USB humidity at or below 11%. Keep the status visible during searches and reads. Wrap the German controls on narrow screens, preserving the 44 px touch targets.
+
+- Place the language selector beside Retry. Use a white background, 1 px line border, 6 px radius, 10 px horizontal inset, 44 px minimum height and a blue keyboard focus ring. Keep language names in their native forms.
+- Preserve the full time axis. Mark compressed plots in the summary, keep the first and last readings and both channels' extrema per time bucket, and break paths across omitted gaps. Use short month/year ticks on annual views.

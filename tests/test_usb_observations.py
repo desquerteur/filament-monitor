@@ -81,6 +81,23 @@ class UsbObservationTests(unittest.TestCase):
         self.assertTrue(all(b - a == timedelta(minutes=1) for a, b in zip(times, times[1:])))
         self.assertEqual(sum("10:00:48" < t.strftime("%H:%M:%S") < "11:54:49" for t in times), 114)
 
+    def test_full_day_reconnect_and_repeat_read(self):
+        before = snapshot(67, [108] * 46)
+        after = snapshot(90, [108] * 14)
+        full_page = snapshot(67, [108] * 64)[64:320]
+        catchup = after[:64] + full_page * 23 + after[64:]
+        for data, at in [(before, "2026-01-02T10:00:00Z"),
+                         (catchup, "2026-01-03T10:00:00Z"),
+                         (after, "2026-01-03T10:00:02Z")]:
+            self.store.add_usb_snapshot(data, observed_at=at, provenance="native_usb_capture")
+        rows = self.store.usb_observations(limit=2000)["observations"]
+        self.assertEqual(len(rows), 1440)
+        self.assertEqual(len({r["address"] for r in rows}), 1440)
+        times = [datetime.fromisoformat(r["estimated_at"]) for r in rows]
+        self.assertEqual(times[0].isoformat(), "2026-01-02T10:00:30+00:00")
+        self.assertEqual(times[-1].isoformat(), "2026-01-03T09:59:30+00:00")
+        self.assertTrue(all(b - a == timedelta(minutes=1) for a, b in zip(times, times[1:])))
+
     def test_only_new_suffix_has_pc_observation_bounds(self):
         self.capture(0, [108])
         self.capture(1, [108])

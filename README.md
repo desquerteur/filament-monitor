@@ -1,4 +1,4 @@
-# Filament Monitor
+# <img src="web/logo.svg" alt="" width="42" height="42"> Temperatursensor
 
 **Verified USB temperature/humidity capture for a filament box, with local statistics and a responsive dashboard.**
 
@@ -15,22 +15,22 @@ The tested original **FreeTec NC7004-675** is USB HID **1941:8021 / REV 0100**. 
 | Separate UTC CSV archive and vendor-file normalization | Automatic updates or firmware installer |
 | Windows start/stop helpers and GitHub release checker | Paid CI, cloud dependency or autostart |
 
-Interactive USB graphs show exact values and estimate offline sample times from consecutive records and their logging interval. **Est.** marks an estimate; **PC** marks when the PC first saw the record. Exact sample times remain unknown; see [observation and retention semantics](docs/usage.md#interactive-usb-observation-graphs). An optional authenticated private-WLAN bridge is prepared; physical Wi-Fi verification is pending, and the wired dashboard does not depend on it.
+Interactive USB graphs show exact values and estimate offline sample times from consecutive records and their logging interval. **Geschätzt / Est.** marks an estimate; **PC** marks when the PC first saw the record. Exact sample times remain unknown; see [observation and retention semantics](docs/usage.md#interactive-usb-observation-graphs). An optional authenticated private-WLAN bridge is prepared; physical Wi-Fi verification is pending, and the wired dashboard does not depend on it.
 
 **USB-read time is not measurement time.** USB history stays separate from the timestamped live/demo CSV datasets. Page statistics cover the selected storage page, not the complete logger history; overlapping captures are not pooled into misleading averages.
 
-## FreeTec Monitor for Windows
+## Temperatursensor for Windows
 
-**[Download the Windows x64 installer](https://github.com/desquerteur/filament-monitor/releases/latest)** (repository access required). Choose the Setup EXE, not the source archive. See [installation and verification](docs/installer.md). Windows needs Chrome or Edge; Python is bundled. This unsigned per-user setup does not add a service or boot startup. Releases are built locally from the reviewed source, not via paid Actions.
+**[Download the Windows x64 installer](https://github.com/desquerteur/filament-monitor/releases/latest)**. Choose the Setup EXE, not the source archive. See [installation and verification](docs/installer.md). Windows needs Chrome or Edge; Python is bundled. This unsigned per-user setup does not add a service or boot startup. Releases are built locally from the reviewed source, not via paid Actions. The installer regenerates the Windows icon from [the logo](web/logo.svg) on each build. [Logo and upgrade details](docs/installer.md#identity-and-upgrades).
 
 **Start fresh:** the desktop dashboard can clear the PC USB archive with confirmation. This does **not** erase device memory. See [clearing history and battery logging](docs/usage.md#clearing-history-and-battery-logging).
 
 **Development alternative:** With Python 3.11+ (including py and pythonw) and Chrome or Edge installed, run
-`pwsh -File tools/windows/Install-FreeTec.ps1` from this checkout. Open **FreeTec Monitor** from Start or the desktop. The shortcuts run this checkout directly, so source updates apply on reopening without a separate build. Reinstall after moving the folder. Delete both shortcuts to remove the integration; this does not delete the archive.
+`pwsh -File tools/windows/Install-FreeTec.ps1` from this checkout. Open **Temperatursensor** from Start or the desktop. The shortcuts run this checkout directly, so source updates apply on reopening without a separate build. Reinstall after moving the folder. Delete both shortcuts to remove the integration; this does not delete the archive.
 
 Opening the app starts one read-only collector and the loopback dashboard on 127.0.0.1:8766. Close the window to stop both after any pending read. Do not start a parallel CLI collector. There is no boot startup, firewall change or Wi-Fi bridge. The app uses a dedicated local browser profile under %LOCALAPPDATA%/FilamentMonitor/WindowProfile, not your personal profile.
 
-A read is attempted immediately and 60 seconds after each attempt. Refresh reloads saved results, not the device. If USB is missing, saved data stays visible with the last PC read and a retry notice. A successful read does not prove a new measurement. The main chart shows statistics for the chosen observations; USB page shows address order, including records without known times.
+The desktop app remembers German or English and opens on the last 24 hours. Six rolling ranges up to one year use the PC archive; the plotted subset preserves both channels’ extrema and statistics cover the full selection. It reads at startup, every 60 seconds after success and on detected USB changes. **Erneut versuchen** requests a fresh read, not just a chart refresh. If USB is missing, saved data stays visible with the last PC read and a retry notice. A successful read does not prove a new measurement. The main chart shows statistics for the chosen observations; USB page shows address order, including records without known times.
 
 ## Start on Windows
 
@@ -115,6 +115,6 @@ pwsh -NoProfile -File tests/test_windows_tools.ps1
 node --check web/app.js
 ```
 
-**99 Python tests**, six mocked Windows release cases, responsive browser checks and actual device/phone checks passed. Tests use synthetic fixtures and never open USB. Personal measurements, raw captures, identifiers, credentials and vendor binaries stay outside Git.
+**106 Python tests**, six mocked Windows release cases, responsive browser checks and actual device/phone checks passed. Tests use synthetic fixtures and never open USB. Personal measurements, raw captures, identifiers, credentials and vendor binaries stay outside Git.
 
 The [release checker](tools/windows/Check-Updates.ps1) reads metadata only; it is not an installer. No compatible firmware image or safe recovery route is established, so destructive updating is intentionally absent. Code/docs are English, with documentation structure inspired by coscar-OS rather than inherited feature claims.
