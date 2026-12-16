@@ -3,13 +3,13 @@
 ## Install or update
 
 Use the **x64 Setup EXE** and matching `.sha256` file from the same authorized
-release, not a source archive. The installer is unsigned. Verify the SHA-256
+release, not a source archive. Setup has no Authenticode certificate. Verify the SHA-256
 against the trusted release before running it. Do not disable Windows security
 checks. The target is Windows 10/11 x64 with Chrome or Edge already installed.
 There is no system Python, Git, driver installer or network requirement for setup.
 
 1. Close the monitor and stop any separate command-line collector.
-2. Run `Temperatursensor-1.0.5-x64-Setup.exe` as the current user. Setup places
+2. Run `Temperatursensor-1.0.6-x64-Setup.exe` as the current user. Setup places
    the program in `%LOCALAPPDATA%\Programs\FreeTec Monitor`.
 3. Open **Temperatursensor** from the Start menu or desktop. The app uses
    a separate browser profile and a local dashboard on port 8766. Opening
@@ -21,12 +21,35 @@ There is no system Python, Git, driver installer or network requirement for setu
 For silent installation in PowerShell, from the download directory:
 
 ```powershell
-$file = '.\Temperatursensor-1.0.5-x64-Setup.exe'
+$file = '.\Temperatursensor-1.0.6-x64-Setup.exe'
 $expected = (Get-Content "$file.sha256" -Raw).Split(' ')[0]
 if ((Get-FileHash $file -Algorithm SHA256).Hash -ne $expected) { throw 'Checksum mismatch.' }
 $p = Start-Process $file -ArgumentList '/S' -Wait -PassThru
 if ($p.ExitCode -ne 0) { throw "Setup failed: $($p.ExitCode)" }
 ```
+
+## Automatic app updates
+
+Versions up to 1.0.5 require one manual upgrade. Starting with 1.0.6, the installed
+Windows app checks the public GitHub Releases API at launch and every 24 hours
+while open until an update is ready. This is on by default. GitHub receives the
+usual network request (including IP address), not measurements, device IDs or
+credentials. The app keeps collecting offline. A failed check is retried at
+the next launch or daily check. No background service runs between sessions.
+
+At the bottom of the dashboard, **Automatic app updates** / **Automatische
+App-Updates** shows the installed version and status. Turn it off to cancel
+a staged update and stop checking; turning it on starts a check immediately.
+An in-flight request may finish but cannot schedule installation after cancellation.
+For an offline first launch, create an empty file named `updates.disabled` in
+`%LOCALAPPDATA%\FilamentMonitor` before starting the app. Source checkouts,
+CLI servers and bridge clients do not control or run updates.
+
+When a version is ready, close the window normally. The app finishes any active
+USB read before handing off to setup. Allow setup to finish before reopening.
+If you close during download, the next launch checks again. A failed installation
+can require a manual reinstall from the release page. There is no automatic
+rollback. Leave the measurements folder intact. No firmware is changed.
 
 ## Uninstall and retained data
 
@@ -73,8 +96,17 @@ The version comes from `pyproject.toml`. The build reads the allowlisted
 application modules and dashboard assets directly from the working tree;
 no developer data or previous installation is copied. Update the allowlist
 when adding runtime files. Build from the reviewed release revision and
-publish both generated files in `dist\` together. Rebuild whenever the
+publish the generated release files in `dist\` together. Rebuild whenever the
 source changes; the installed snapshot does not follow a checkout.
+
+Official releases add `-SignUpdate` to the build command on the signing PC.
+The build compiles the helper with the Windows .NET Framework x64 compiler,
+derives VERSION from the project version, signs the finished installer using
+a non-exportable current-user Windows CNG key and verifies the result before
+publication. Publish Setup EXE, .exe.sha256 and .exe.sig together on a stable
+GitHub release tagged vMAJOR.MINOR.PATCH. Never publish an unsigned rebuild
+as an automatic update. If the key is lost, distributing a replacement trust
+anchor requires a manual installation. A normal contributor build needs no key.
 
 The first build downloads the [CPython 3.14.11 embeddable x64 distribution](https://www.python.org/downloads/release/python-31411/)
 and [NSIS 3.11 portable ZIP](https://sourceforge.net/projects/nsis/files/NSIS%203/3.11/).

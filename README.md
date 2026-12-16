@@ -12,8 +12,8 @@ The tested original **FreeTec NC7004-675** is USB HID **1941:8021 / REV 0100**. 
 | Persistent SQLite capture history and selected-page statistics | Original timestamps for the captured samples |
 | Responsive dashboard, verified on a real Android phone over USB/PC bridge | Wireless phone access |
 | Sanitized JSONL capture-history export | Firmware backup, flashing, image or recovery |
-| Separate UTC CSV archive and vendor-file normalization | Automatic updates or firmware installer |
-| Windows start/stop helpers and GitHub release checker | Paid CI, cloud dependency or autostart |
+| Separate UTC CSV archive and vendor-file normalization | Firmware installer |
+| Signed automatic Windows app updates and a separate CLI release checker | Paid CI, cloud dependency or autostart |
 
 Interactive USB graphs show exact values and estimate offline sample times from consecutive records and their logging interval. **Geschätzt / Est.** marks an estimate; **PC** marks when the PC first saw the record. Exact sample times remain unknown; see [observation and retention semantics](docs/usage.md#interactive-usb-observation-graphs). An optional authenticated private-WLAN bridge is prepared; physical Wi-Fi verification is pending, and the wired dashboard does not depend on it.
 
@@ -21,7 +21,9 @@ Interactive USB graphs show exact values and estimate offline sample times from 
 
 ## Temperatursensor for Windows
 
-**[Download the Windows x64 installer](https://github.com/desquerteur/filament-monitor/releases/latest)**. Choose the Setup EXE, not the source archive. See [installation and verification](docs/installer.md). Windows needs Chrome or Edge; Python is bundled. This unsigned per-user setup does not add a service or boot startup. Releases are built locally from the reviewed source, not via paid Actions. The installer regenerates the Windows icon from [the logo](web/logo.svg) on each build. [Logo and upgrade details](docs/installer.md#identity-and-upgrades).
+**[Download the Windows x64 installer](https://github.com/desquerteur/filament-monitor/releases/latest)**. Choose the Setup EXE, not the source archive. See [installation and verification](docs/installer.md). Windows needs Chrome or Edge; Python is bundled. This per-user setup (no Authenticode certificate) does not add a service or boot startup. Releases are built locally from the reviewed source, not via paid Actions. The installer regenerates the Windows icon from [the logo](web/logo.svg) on each build. [Logo and upgrade details](docs/installer.md#identity-and-upgrades).
+
+**Automatic app updates:** Install 1.0.6 or newer once. The Windows app checks GitHub on launch and daily while open, downloads only stable upgrades, verifies a detached signature and installs on normal exit after USB work finishes. Disable **Automatic app updates** at the bottom of the dashboard to cancel a pending update and stop future checks. No readings are sent. See [update and signing details](docs/installer.md#automatic-app-updates).
 
 **Start fresh:** the desktop dashboard can clear the PC USB archive with confirmation. This does **not** erase device memory. See [clearing history and battery logging](docs/usage.md#clearing-history-and-battery-logging).
 

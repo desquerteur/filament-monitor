@@ -16,11 +16,28 @@ Localhost is not an authorization boundary against other users/processes on the 
 
 A local CSV/database backup does not restore device firmware or erase protection. Never reset a device as a substitute for backing up its data. Hardware prerequisites are in [hardware evidence](hardware.md).
 
-## Software release checker: not an updater
+## Installed Windows updates
+
+Only the installed desktop enables the preference endpoints POST /api/updates/on
+and /api/updates/off with the same loopback, origin, action and token requirements
+as Retry. They accept no download location, program name, version or arguments.
+The updater uses fixed GitHub API and release URL patterns, HTTPS, bounded
+downloads and numeric stable versions. It does not trust a release checksum
+alone. The detached 64-byte ECDSA P-256 signature authenticates the ASCII setup
+basename (including product, version and architecture), LF and lowercase SHA-256
+hex digest using SHA-256 and a public key pinned in Update.cs. The helper
+checks once before staging is marked ready and again on exit, holding the
+installer open read-only through execution. It also checks the registered
+installed version before launch. Setup runs as the current user without a shell.
+This does not defend against an already compromised user account, modified
+local installation or compromised signing machine. It is not Authenticode.
+See [installation and recovery](installer.md#automatic-app-updates).
+
+## Standalone metadata checker
 
 `tools/windows/Check-Updates.ps1` reads GitHub release metadata for the intended repository. It does **not** download, install, execute or flash anything. No release may exist yet; missing metadata is not evidence that the current checkout is up to date. Follow the tool's error output rather than guessing a download URL.
 
-## Future updater requirements — not implemented
+## Future firmware updater requirements — not implemented
 
 An eventual firmware updater must fail closed if identity, board revision, MCU, electrical limits, memory layout, image size, trusted provenance, checksum or recovery support is absent or mismatched. A checksum detects corruption; it does not authenticate an untrusted image. A signed or independently trusted manifest must bind the image to compatible hardware. An HTTPS URL or matching USB ID alone is insufficient.
 

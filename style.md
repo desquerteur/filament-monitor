@@ -49,3 +49,12 @@ Maximum content width 1120px, centered. Spacing: 4, 8, 12, 16, 20, 24 and 32px. 
 
 - Place the language selector beside Retry. Use a white background, 1 px line border, 6 px radius, 10 px horizontal inset, 44 px minimum height and a blue keyboard focus ring. Keep language names in their native forms.
 - Preserve the full time axis. Mark compressed plots in the summary, keep the first and last readings and both channels' extrema per time bucket, and break paths across omitted gaps. Use short month/year ticks on annual views.
+
+## Automatic updates
+
+The installed desktop places the update setting below the explanatory footer
+with a 16 px gap and 1 px line divider. Use a native 18 px checkbox with the
+existing blue accent and a 44 px label target. The 14 px semibold DE/EN label
+and 13 px muted version/status wrap naturally (4 px row, 16 px column gaps).
+Announce changes via a status region. Keep standalone and bridge views free
+of local installation controls.

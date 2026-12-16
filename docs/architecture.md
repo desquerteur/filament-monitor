@@ -28,7 +28,7 @@ Statistics operate over the entire selected dataset. Charts and recent tables in
 
 The UI never invents live values. It consumes only `kind=live`, differentiates empty/error/stale states and identifies lack of verified hardware acquisition. Label knowledge does not change transport status: a product photo establishes its marketed model, not MCU identity, HID association or protocol support.
 
-A responsive phone viewport does not expose a server to a physical phone. Network access, authentication and Wi-Fi provisioning are separate future components with separate acceptance gates. Likewise, GitHub release metadata is not an automatic updater.
+A responsive phone viewport does not expose a server to a physical phone. Network access, authentication and Wi-Fi provisioning are separate future components with separate acceptance gates. The installed Windows app has a separate [signed update path](installer.md#automatic-app-updates).
 
 ## Future adapter seam — proposal, not implementation
 

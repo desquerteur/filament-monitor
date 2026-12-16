@@ -40,7 +40,11 @@ Function ${prefix}.onInit
     Abort
   ${EndIf}
   SetRegView 64
+!ifdef SANDBOX
+  System::Call 'kernel32::OpenEventW(i 0x100000, i 0, w "Local\${TESTID}") p.r0'
+!else
   System::Call 'kernel32::OpenEventW(i 0x100000, i 0, w "Local\FreeTecMonitor.Activate.v1") p.r0'
+!endif
   ${If} $0 != 0
     System::Call 'kernel32::CloseHandle(p r0)'
     MessageBox MB_ICONSTOP "Bitte vor dem Fortfahren das Temperatursensor-Fenster schließen." /SD IDOK

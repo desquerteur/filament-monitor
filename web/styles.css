@@ -175,3 +175,7 @@ a { color:var(--blue); text-underline-offset:3px; }
   .controls div { width:100%; }
   .controls button { flex:1; }
 }
+#updates:not([hidden]) { display:flex; align-items:center; flex-wrap:wrap; gap:4px 16px; margin-top:16px; padding-top:8px; border-top:1px solid var(--line); font-size:14px; }
+#updates label { display:flex; align-items:center; gap:8px; min-height:44px; cursor:pointer; font-weight:600; }
+#updates input { width:18px; height:18px; accent-color:var(--blue); margin:0; }
+#update-state { color:var(--muted); font-size:13px; }

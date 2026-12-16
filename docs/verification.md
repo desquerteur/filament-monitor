@@ -144,3 +144,23 @@ node tests/web_year.cjs ops/ranges/year.sqlite3
 The benchmark refuses an existing file. Reserve at least 3 GB. It simulates 525,600 minute readings with overlapping full-page snapshots and periodic new baselines, not a physical logger wrap. On the test PC, source SQLite was 2,063,990,784 bytes, indexed SQLite 2,091,573,248 bytes. First indexing took 27.4 s. The year query took 1.30 s, returned 1,920 plotted records and preserved isolated peaks of 37.5 °C and 85% RH. This excludes separate raw capture files and filesystem allocation overhead. At one single-page read per minute, 525,600 × 352 bytes is about 185 MB of raw payload per year; actual disk usage may be considerably larger.
 
 The browser checked 60 / 360 / 1,440 / 10,080 / 43,200 / 525,600 records for the six periods ending 15 December 2026 at 15:00 UTC, language switching, decimal formats, reload persistence, range reset and layout from 320 to 1,160 px. Calendar months vary in length.
+
+## Windows app update checks (1.0.6)
+
+The unit suite covers numeric version comparison, stable-only selection, strict
+repository paths, duplicate and oversized assets, untrusted redirects, failed
+verification, cancellation and close-only handoff. The local HTTP tests reject
+bridge, wrong-origin and invalid-token setting changes.
+
+For release validation, run the signed build described in [installer.md](installer.md).
+Call the generated Update.exe with exactly two arguments (target version and a
+directory containing the setup and its .sig) for verification only. Expect exit
+code 0. In a separate scratch directory, change a byte of the signature, then
+restore it and change the installer. Both must fail. Never sign a test payload
+with the release key.
+
+The 1.0.6 Windows check accepted a valid installer and rejected both modified
+copies. A harness using the older version number and local release metadata
+staged the signed upgrade, waited for process exit and updated the 1.0.5
+installation. The archive hash stayed unchanged. Browser checks exercised
+both languages, the off switch across reload and a fresh check when re-enabled.

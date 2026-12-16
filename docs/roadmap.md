@@ -12,7 +12,7 @@ This is a hardware-independent foundation, not completed device firmware. Capabi
 | Native Wi-Fi provisioning | Blocked | Prove this unit has suitable radio hardware and a supported provisioning interface; otherwise document a PC bridge instead |
 | Firmware backup/replacement | Blocked | Exact MCU/board/electrical limits, trusted image, original backup where possible and verified recovery route |
 | GitHub release checking | Read-only helper | Correct intended repository, safe handling of missing/draft/prerelease metadata |
-| Automatic software/firmware updates | Not implemented | Trusted provenance, checksums, compatibility checks, rollback/recovery and explicit approval boundary |
+| Firmware updates | Not implemented | Trusted provenance, checksums, compatibility checks, rollback/recovery and explicit approval boundary |
 
 ## Next useful integration
 

@@ -2,6 +2,7 @@
 // Translate only static markup before any user or device data is rendered.
 (() => {
   const english = {
+    "Automatische App-Updates": "Automatic app updates",
     "USB-Gerät wird gesucht …": "Checking USB…",
     "Messwerte werden geladen …": "Looking for saved readings…",
     "Aktualisieren": "Refresh",

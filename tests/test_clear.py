@@ -63,7 +63,13 @@ class ClearTests(unittest.TestCase):
     def test_clear_requires_same_origin_single_use_token_and_json(self):
         self.add(0, snapshot(2, [100]))
         poller = Poller()
-        with make_server(self.store, port=0, collection=poller) as server:
+        class Options:
+            status = {"state": "current"}
+
+            def set_enabled(self, value):
+                self.status = {"state": "checking" if value else "off"}
+
+        with make_server(self.store, port=0, collection=poller, updates=Options()) as server:
             thread = threading.Thread(target=server.serve_forever, daemon=True)
             thread.start()
             host, port = server.server_address
@@ -81,6 +87,14 @@ class ClearTests(unittest.TestCase):
                 token = request({})[1]["clear_token"]
                 headers = {"Origin": origin, "Content-Type": "application/json",
                            "X-FreeTec-Token": token}
+                self.assertNotIn("updates", request({"X-FreeTec-Bridge": "1"})[1])
+                option = "/api/updates/off"
+                disable = json.dumps({"updates": "off"})
+                self.assertEqual(request({**headers, "X-FreeTec-Bridge": "1"}, disable, option)[0], 405)
+                self.assertEqual(request({**headers, "Origin": "https://example.org"}, disable, option)[0], 403)
+                self.assertEqual(request({**headers, "X-FreeTec-Token": "invalid"}, disable, option)[0], 403)
+                self.assertEqual(request(headers, "{}", option)[0], 400)
+                self.assertEqual(request(headers, disable, option), (200, {"state": "off"}))
                 body = json.dumps({"confirm": "CLEAR USB HISTORY"})
                 retry = json.dumps({"action": "retry"})
                 path = "/api/retry-usb"

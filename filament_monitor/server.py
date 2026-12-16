@@ -14,7 +14,7 @@ from .history import window
 from .storage import Store, validate_kind, validate_limit
 
 
-def make_server(store: Store, *, host="127.0.0.1", port=8766, web_root=None, collection=None):
+def make_server(store: Store, *, host="127.0.0.1", port=8766, web_root=None, collection=None, updates=None):
     if host not in ("127.0.0.1", "localhost"):
         raise ValueError("only IPv4 loopback binding is supported")
     root = Path(web_root or Path(__file__).resolve().parent.parent / "web").resolve()
@@ -108,6 +108,7 @@ def make_server(store: Store, *, host="127.0.0.1", port=8766, web_root=None, col
                                "label_model": "FreeTec NC7004-675",
                                "acquisition_verified": False},
                     "collection": collection.status if collection else None,
+                    **({"updates": updates.status} if updates and not self.headers.get("X-FreeTec-Bridge") else {}),
                     "awaiting_reset": store.awaiting_reset(),
                     **({"clear_token": token} if token and not self.headers.get("X-FreeTec-Bridge") else {}),
                     "hardware_verified": False, "mode": "local-only",
@@ -128,8 +129,9 @@ def make_server(store: Store, *, host="127.0.0.1", port=8766, web_root=None, col
         def do_POST(self):
             nonlocal token
             retry = self.path == "/api/retry-usb" and callable(getattr(collection, "retry", None))
+            setting = updates is not None and self.path in ("/api/updates/on", "/api/updates/off")
             if (self.command != "POST" or not token or self.headers.get("X-FreeTec-Bridge")
-                    or not (retry or self.path == "/api/clear-usb")):
+                    or not (retry or setting or self.path == "/api/clear-usb")):
                 self.json(405, {"error": "read-only API"})
                 return
             host = self.headers.get("Host")
@@ -148,6 +150,8 @@ def make_server(store: Store, *, host="127.0.0.1", port=8766, web_root=None, col
                     raise ValueError
                 data = self.rfile.read(size)
                 expected = {"action": "retry"} if retry else {"confirm": "CLEAR USB HISTORY"}
+                if setting:
+                    expected = {"updates": self.path.rsplit("/", 1)[1]}
                 if len(data) != size or json.loads(data) != expected:
                     raise ValueError
             except (ValueError, OSError):
@@ -157,6 +161,13 @@ def make_server(store: Store, *, host="127.0.0.1", port=8766, web_root=None, col
                 supplied = self.headers.get("X-FreeTec-Token", "")
                 if not supplied.isascii() or not secrets.compare_digest(supplied, token):
                     self.json(403, {"error": "Refresh the app and confirm again."})
+                    return
+                if setting:
+                    try:
+                        updates.set_enabled(expected["updates"] == "on")
+                        self.json(200, updates.status)
+                    except OSError:
+                        self.json(500, {"error": "Could not save setting."})
                     return
                 if retry:
                     collection.retry()

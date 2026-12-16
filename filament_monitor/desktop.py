@@ -10,6 +10,7 @@ from .__main__ import default_db_path
 from .device_capture import CaptureError, capture_once, collector_lock
 from .server import make_server
 from .storage import Store
+from .updates import installed
 
 
 class Poller:
@@ -212,18 +213,23 @@ def main():
         path = default_db_path()
         store = Store(path)
         poller = Poller()
-        with collector_lock(), make_server(store, collection=poller) as server:
+        updates = installed(path.parent)
+        with collector_lock(), make_server(store, collection=poller, updates=updates) as server:
             worker = threading.Thread(target=poller.run, args=(store,))
             http = threading.Thread(target=server.serve_forever)
             http.start()
             worker.start()
             try:
+                if updates:
+                    updates.start()
                 show_window(path.parent, event)
             finally:
                 poller.close()
                 server.shutdown()
                 http.join()
                 worker.join()  # Complete an in-flight bounded read before releasing the lock.
+        if updates:
+            updates.finish()
     finally:
         kernel.CloseHandle(event)
 

@@ -1,6 +1,6 @@
 # Build an offline per-user installer without installing a compiler or a Python distribution.
 [CmdletBinding()]
-param([switch]$Test)
+param([switch]$Test, [switch]$SignUpdate)
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path "$PSScriptRoot\..\..").Path
 $work = Join-Path $root 'build\installer'
@@ -34,7 +34,11 @@ try {
     [IO.Compression.ZipFile]::ExtractToDirectory($nsis, $temp)
     # Relative to python314.dll, not the current directory. Do not load site or PYTHONPATH.
     Set-Content -Encoding ascii "$stage\runtime\python314._pth" "python314.zip`n.`n.."
-    $modules = '__init__','__main__','desktop','device_capture','freetec','history','lan_bridge','server','storage','usb_probe'
+    $compilerPath = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+    & $compilerPath /nologo /target:winexe /platform:x64 /optimize+ /reference:System.Windows.Forms.dll "/out:$stage\Update.exe" "$PSScriptRoot\Update.cs"
+    if ($LASTEXITCODE -ne 0) { throw 'Update verifier compilation failed.' }
+    Set-Content -Encoding ascii "$stage\VERSION" $version
+    $modules = '__init__','__main__','desktop','device_capture','freetec','history','lan_bridge','server','storage','usb_probe','updates'
     foreach ($module in $modules) {
         Copy-Item "$root\filament_monitor\$module.py" "$stage\filament_monitor"
     }
@@ -65,6 +69,13 @@ try {
     Copy-Item "$temp\$name" "$dist\$name" -Force
     $digest = (Get-FileHash "$dist\$name").Hash.ToLowerInvariant()
     Set-Content -Encoding ascii "$dist\$name.sha256" "$digest  $name"
+    if ($SignUpdate) {
+        & "$PSScriptRoot\Sign-Update.ps1" -Installer "$dist\$name"
+        $check = Start-Process "$stage\Update.exe" -ArgumentList "$version ""$dist""" -PassThru -Wait
+        if ($check.ExitCode -ne 0) { throw 'Update signature verification failed.' }
+    } elseif (Test-Path "$dist\$name.sig") {
+        Remove-Item -LiteralPath "$dist\$name.sig"
+    }
     Write-Output "$dist\$name ($digest)"
 } finally {
     # Only the unique build scratch directory is removed; never touch an install or ops/.

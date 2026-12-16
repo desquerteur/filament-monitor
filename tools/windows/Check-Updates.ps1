@@ -22,5 +22,5 @@ if ($release.html_url -notlike 'https://github.com/desquerteur/filament-monitor/
     url = $release.html_url
     assets = @($release.assets | Select-Object name, size)
     installationEnabled = $false
-    reason = 'Manual Windows setup only. Firmware updates are not supported.'
+    reason = 'This CLI only checks metadata. The installed desktop app handles signed updates. Firmware updates are not supported.'
 } | ConvertTo-Json -Depth 4

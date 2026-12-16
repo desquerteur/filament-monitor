@@ -451,7 +451,41 @@
     }
   };
   let canRetry = false, checkingStatus = false;
-  function showCollector({collection, clear_token, awaiting_reset}) {
+  function showUpdates(info) {
+    const option = $('auto-update');
+    $('updates').hidden = !info;
+    if (!info || option.disabled) return;
+    option.checked = info.state !== 'off';
+    const message = {
+      checking: tr('Suche auf GitHub …', 'Checking GitHub…'),
+      current: tr('Aktuell · Installation beim Schließen', 'Up to date · Installs on close'),
+      off: tr('Automatische Suche aus', 'Automatic checks off'),
+      unavailable: tr('Update nicht verfügbar · Neuer Versuch später', 'Could not verify an update · Will retry later'),
+      ready: tr('Beim Schließen installieren: ', 'Installs when you close the app: ') + info.target
+    }[info.state];
+    const text = 'v' + info.version + ' · ' + message;
+    if ($('update-state').textContent !== text) $('update-state').textContent = text;
+  }
+  $('auto-update').onchange = async event => {
+    const option = event.target, mode = option.checked ? 'on' : 'off';
+    option.disabled = true;
+    try {
+      const response = await fetch('/api/updates/' + mode, {
+        method:'POST', redirect:'error', signal:AbortSignal.timeout(5000),
+        headers:{'Content-Type':'application/json','X-FreeTec-Token':clearToken},
+        body:JSON.stringify({updates:mode})
+      });
+      if (!response.ok) throw new Error('Setting not saved');
+      const result = await response.json();
+      option.disabled = false;
+      showUpdates(result);
+    } catch {
+      option.checked = !option.checked;
+      $('update-state').textContent = tr('Einstellung nicht bestätigt', 'Setting not confirmed');
+    } finally { option.disabled = false; }
+  };
+  function showCollector({collection, clear_token, awaiting_reset, updates}) {
+    showUpdates(updates);
     const node = $('collector'), button = $('refresh');
     clearToken = typeof clear_token === 'string' ? clear_token : null;
     canRetry = !!(collection && clearToken);
