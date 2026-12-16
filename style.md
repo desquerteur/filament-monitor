@@ -47,12 +47,12 @@ Maximum content width 1120px, centered. Spacing: 4, 8, 12, 16, 20, 24 and 32px. 
 - The red temperature axis adapts to visible extrema with a minimum 0.8 °C span. The blue relative humidity axis includes 10–50% and expands to the next outer multiple of ten on either side. Use the same humidity bounds in CSV charts. Do not clamp readings.
 - Show a compact amber note for USB humidity at or below 11%. Keep the status visible during searches and reads. Wrap the German controls on narrow screens, preserving the 44 px touch targets.
 
-- Place the language selector beside Retry. Use a white background, 1 px line border, 6 px radius, 10 px horizontal inset, 44 px minimum height and a blue keyboard focus ring. Keep language names in their native forms.
+- Place the language selector inside the Settings dialog. Use a white background, 1 px line border, 6 px radius, 10 px horizontal inset, 44 px minimum height and a blue keyboard focus ring. Keep language names in their native forms.
 - Preserve the full time axis. Mark compressed plots in the summary, keep the first and last readings and both channels' extrema per time bucket, and break paths across omitted gaps. Use short month/year ticks on annual views.
 
 ## Automatic updates
 
-The installed desktop places the update setting below the explanatory footer
+The installed desktop places the update setting below appearance in Settings
 with a 16 px gap and 1 px line divider. Use a native 18 px checkbox with the
 existing blue accent and a 44 px label target. The 14 px semibold DE/EN label
 and 13 px muted version/status wrap naturally (4 px row, 16 px column gaps).
@@ -67,3 +67,6 @@ shortcuts and taskbar. Do not cover the dashboard with a custom splash screen.
 
 ## Dashboard 1.0.8
 Use the existing Segoe UI stack, 44 px controls, 6 px control corners and 6–20 px wrapping gaps. The selected time is a 17 px tabular readout (14 px on small screens) with its meaning above it. Keep USB timing evidence collapsed. Use local clock boundaries and leave gaps empty. Dark mode uses #0e1926 paper, #162536 panels, #eef5ff text, #b3c5d6 secondary text, #405569 lines, #ff9097 temperature, #83caff humidity and #91e2d3 status. Keep the original red icon.
+
+## Dashboard 1.0.9
+The 46 px gear opens a native dialog up to 32 rem wide with a sticky header, 14 px radius, panel background, 54% navy backdrop and 44 px minimum targets. A blue dot signals a staged update. Separate preferences, read-only reset guidance and the destructive PC action. The 14 px interval label belongs above the chart. The moving cursor time uses 14 px semibold ink within a 42 px top gutter and stays inside the plot. Preserve the upper-right picker and keyboard equivalents.

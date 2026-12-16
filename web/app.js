@@ -82,10 +82,40 @@
     return rows;
   }
   $('catchup-link').onclick = () => { $('catchup').open = true; };
-  $('pending').querySelector('a').onclick = () => { $('reset-help').open = true; };
+  const settings = $('settings');
+  $('settings-open').onclick = () => settings.showModal();
+  $('settings-close').onclick = () => settings.close();
+  $('pending').querySelector('a').onclick = event => {
+    event.preventDefault();
+    settings.showModal();
+    $('reset-help').open = true;
+    $('reset-help').querySelector('summary').focus();
+  };
+  try {
+    if (sessionStorage.getItem('return-settings') === 'yes') {
+      sessionStorage.removeItem('return-settings');
+      settings.showModal();
+    }
+  } catch {}
+
+  function showCapacity(snapshot) {
+    const seconds = snapshot?.configuration?.interval_seconds;
+    const valid = snapshot?.transport_verified && Number.isInteger(seconds) &&
+      seconds >= 60 && seconds <= 14400 && seconds % 60 === 0;
+    $('capacity').hidden = !valid;
+    if (!valid) return;
+    // Addressable slots, not proven usable capacity or remaining space.
+    const hours = 255 * 64 * seconds / 3600;
+    const duration = Math.floor(hours/24) + tr(' Tage ', ' days ') + Math.floor(hours%24) + ' h';
+    $('capacity').textContent = tr('Messintervall: ', 'Logger interval: ') + seconds/60 + ' min · ' +
+      tr('Rechnerische Obergrenze ab leerem Speicher: ', 'Calculated upper bound from empty: ') +
+      duration + tr('. Nutzbare Kapazität unbekannt. Auslesen gibt keinen Platz frei.',
+        '. Usable capacity is unknown. Reading does not free space.');
+  }
   function renderUsbSnapshot(snapshot) {
     const key = snapshot && JSON.stringify(snapshot);
     if (key === lastUsbKey) return;
+    showCapacity(snapshot);
     const observed = $('usb-observed-at');
     observed.hidden = !snapshot;
     $('usb-no-time').hidden = Boolean(snapshot);
@@ -187,10 +217,13 @@
   const pointLabel = r => (r.estimated_at ? tr('Geschätzt ', 'Est. ') : 'PC ') + localTime(r);
 
   const zooms = [];
+  let nextWheel = 0;
   let deltaT = 0, deltaH = 0;
   function setDark(active) {
     document.documentElement.classList.toggle('dark', active);
     $('theme').setAttribute('aria-pressed', String(active));
+    $('theme').textContent = active ? tr('Dunkel','Dark') : tr('Hell','Light');
+    $('theme').setAttribute('aria-label', tr('Dunkelmodus','Dark mode'));
   }
   $('theme').onclick = () => {
     const active = !document.documentElement.classList.contains('dark');
@@ -287,7 +320,7 @@
   function drawChart() {
     const host = $('trend'), width = host.clientWidth;
     if (!width || !points.length) return;
-    const left = 44, right = width - 44, top = 20, bottom = host.clientHeight - 36;
+    const left = 44, right = width - 44, top = range === 'page' ? 20 : 42, bottom = host.clientHeight - 36;
     const byPage = range === 'page';
     const axis = points.map((r, i) => byPage ? i : timeOf(r));
     const [start, end] = bounds || [axis[0], axis.at(-1)];
@@ -340,7 +373,16 @@
       });
       return {ys, dot:add('circle', {r:5, class:'dot '+cls})};
     });
+    const cursorTime = byPage ? null : add('text', {id:'cursor-time', y:23, 'text-anchor':'middle'});
     mark = i => {
+      if (cursorTime) {
+        const d = new Date(axis[i]);
+        const clock = d.toLocaleTimeString(locale, {hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+        const day = end-start >= 86400000 ? d.toLocaleDateString(locale,{day:'numeric',month:'short'}) + ' · ' : '';
+        cursorTime.textContent = (points[i].estimated_at ? tr('Ca. ','Est. ') : 'PC ') + day + clock;
+        const pad = Math.min(width/2, cursorTime.getComputedTextLength()/2 + 4);
+        cursorTime.setAttribute('x', Math.max(pad, Math.min(width-pad, xs[i])));
+      }
       guide.setAttribute('x1',xs[i]);
       guide.setAttribute('x2',xs[i]);
       for (const {ys,dot} of traces) {
@@ -360,6 +402,18 @@
     };
     svg.onpointermove = inspect;
     svg.onpointerdown = inspect;
+    svg.addEventListener('wheel', event => {
+      // Keep native pinch/browser zoom, horizontal gestures and page scrolling at limits.
+      if (!bounds || !event.deltaY || event.ctrlKey || event.metaKey || event.shiftKey ||
+          Math.abs(event.deltaX) > Math.abs(event.deltaY)) return;
+      const inward = event.deltaY < 0;
+      if ((inward ? $('closer') : $('wider')).disabled) return;
+      event.preventDefault();
+      if (busy || performance.now() < nextWheel) return;
+      nextWheel = performance.now() + 180;
+      inspect(event);
+      zoom(inward ? 1 : -1);
+    }, {passive:false});
     host.replaceChildren(svg);
     selectRecord(cursor);
   }
@@ -402,6 +456,10 @@
     }
     $('limit-note').hidden = !points.some(r => r.humidity_rh <= 11);
     $('basis').textContent = basis;
+    const interval = bounds || (!byPage && points.length ? [timeOf(points[0]), timeOf(points.at(-1))] : null);
+    $('period').textContent = interval ? interval.map(t => new Date(t).toLocaleString(locale, {
+      day:'numeric', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit', hourCycle:'h23'
+    })).join(' – ') : '';
     $('zoom').hidden = !bounds || (!points.length && !zooms.length);
     $('closer').disabled = !bounds || !points.length || bounds[1]-bounds[0] <= 900000;
     $('wider').disabled = $('unzoom').disabled = !zooms.length;
@@ -549,11 +607,14 @@
   function showUpdates(info) {
     const option = $('auto-update');
     $('updates').hidden = !info;
+    $('ready').hidden = info?.state !== 'ready';
+    $('settings-open').title = info?.state === 'ready' ? tr('Update bereit · Einstellungen','Update ready · Settings') :
+      tr('Einstellungen','Settings');
     if (!info || option.disabled) return;
     option.checked = info.state !== 'off';
     const message = {
       checking: tr('Suche auf GitHub …', 'Checking GitHub…'),
-      current: tr('Aktuell · Installation beim Schließen', 'Up to date · Installs on close'),
+      current: tr('Aktuell', 'Up to date'),
       off: tr('Automatische Suche aus', 'Automatic checks off'),
       unavailable: tr('Update nicht verfügbar · Neuer Versuch später', 'Could not verify an update · Will retry later'),
       ready: tr('Beim Schließen installieren: ', 'Installs when you close the app: ') + info.target

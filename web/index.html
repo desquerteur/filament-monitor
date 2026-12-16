@@ -19,11 +19,7 @@
       <div class="controls"><div><strong id="collector" role="status">USB-Gerät wird gesucht …</strong>
         </div>
         <button id="refresh" type="button" title="Gespeicherte Messwerte aktualisieren">Aktualisieren</button>
-        <button type="button" id="theme" aria-pressed="false">Dunkel</button>
-        <select id="language" aria-label="Sprache">
-          <option value="de" lang="de">Deutsch</option>
-          <option value="en" lang="en">English</option>
-        </select>
+        <button type="button" id="settings-open" aria-haspopup="dialog" aria-controls="settings" title="Einstellungen" aria-label="Einstellungen"><span aria-hidden="true">⚙︎</span><span id="ready" hidden></span></button>
       </div>
     </header>
     <aside id="pending" class="hardware-notice" hidden>
@@ -43,7 +39,7 @@
         </div>
       </div>
       <p id="warning" class="hardware-notice" hidden>Nicht alle Messwerte konnten aktualisiert werden. Der Verlauf ist möglicherweise veraltet.</p><div class="chart-tools">
-        <p id="basis"></p>
+        <div><p id="basis"></p><p id="period"></p></div>
         <div id="zoom">
           <button type="button" id="closer" aria-label="Vergrößern">+</button>
           <button type="button" id="wider" aria-label="Verkleinern">−</button>
@@ -58,7 +54,7 @@
           <div class="rh"><span>Luftfeuchtigkeit</span><strong id="paired-rh"></strong></div>
           <div class="stamp"><label for="point" id="time-label">Messwert auswählen</label><select id="point"></select></div>
         </div>
-        <div id="trend" tabindex="0" role="group" aria-label="Mit den Pfeiltasten durch die Messwerte blättern."></div>
+        <div id="trend" title="Mit dem Mausrad zoomen" tabindex="0" role="group" aria-label="Mit den Pfeiltasten durch die Messwerte blättern."></div>
         <p id="limit-note" class="hardware-notice" hidden>Die untere Messgrenze liegt bei 10 % relativer Luftfeuchtigkeit. Werte in diesem Bereich sind nur ein Anhaltspunkt.</p>
         <details class="timing"><summary>Zeitdetails</summary>
           <p id="window"></p><p id="last-read"></p>
@@ -75,6 +71,25 @@
         <button data-range="page" type="button">USB-Seite</button>
       </div>
       <a id="catchup-link" href="#catchup" hidden></a>
+    </section>
+    <dialog id="settings" aria-labelledby="settings-title">
+      <div class="settings-head">
+        <h2 id="settings-title">Einstellungen</h2>
+        <button type="button" id="settings-close" aria-label="Schließen" autofocus>×</button>
+      </div>
+      <div class="preferences">
+        <label for="language">Sprache</label>
+        <select id="language" aria-label="Sprache">
+          <option value="de" lang="de">Deutsch</option>
+          <option value="en" lang="en">English</option>
+        </select>
+        <span>Darstellung</span>
+        <button type="button" id="theme" aria-pressed="false">Dunkel</button>
+      </div>
+    <section id="updates" hidden>
+      <label><input id="auto-update" type="checkbox"> <span>Automatische App-Updates</span></label>
+      <p id="update-state" role="status"></p>
+      <p>Nur App-Updates mit gültiger Signatur werden beim Schließen installiert. Messwerte bleiben auf diesem PC.</p>
     </section>
     <details class="fold" id="offsets">
       <summary>Anzeigekorrektur</summary>
@@ -95,6 +110,7 @@
       <button id="clear-usb" type="button" aria-haspopup="dialog" hidden>USB-Verlauf auf dem PC löschen …</button>
     </div>
     <p id="clear-result" role="status"></p>
+    </dialog>
     <dialog id="clear-dialog" aria-labelledby="clear-title" aria-describedby="clear-description">
       <h2 id="clear-title">USB-Verlauf auf diesem PC löschen?</h2>
       <div id="clear-description">
@@ -131,6 +147,7 @@
         </dl>
         <p class="usb-context">Der PC speichert den Zeitpunkt der Abfrage. Wann das Gerät die Werte gemessen hat, ist nicht genau bekannt.</p>
         <div id="usb-snapshot" class="usb-results" hidden>
+          <p class="usb-context" id="capacity"></p>
           <p id="usb-scope" class="usb-scope"></p>
           <p id="usb-comparison" class="usb-context"></p>
           <p id="usb-provenance" class="usb-context"></p>
@@ -193,10 +210,7 @@
     </section>
     </details>
     <footer class="page-footer"><p>Lokal gespeichert · USB-Daten und CSV-Archiv</p><p>„Geschätzt“ beruht auf dem Messintervall und den USB-Abfragen vor und nach einer Lücke. „PC“ steht für das erste Auslesen, nicht den Messzeitpunkt. Manche Lücken lassen sich nicht rekonstruieren.</p></footer>
-    <section id="updates" hidden>
-      <label><input id="auto-update" type="checkbox"> <span>Automatische App-Updates</span></label>
-      <p id="update-state" role="status"></p>
-    </section>
+
     <noscript><p class="hardware-notice">Für die Anzeige der Messwerte ist JavaScript erforderlich.</p></noscript>
   </main>
 </body>

@@ -9,7 +9,7 @@ checks. The target is Windows 10/11 x64 with Chrome or Edge already installed.
 There is no system Python, Git, driver installer or network requirement for setup.
 
 1. Close the monitor and stop any separate command-line collector.
-2. Run `Temperatursensor-1.0.8-x64-Setup.exe` as the current user. Setup places
+2. Run `Temperatursensor-1.0.9-x64-Setup.exe` as the current user. Setup places
    the program in `%LOCALAPPDATA%\Programs\FreeTec Monitor`.
 3. Open **Temperatursensor** from the Start menu or desktop. The app uses
    a separate browser profile and a local dashboard on port 8766. Opening
@@ -21,7 +21,7 @@ There is no system Python, Git, driver installer or network requirement for setu
 For silent installation in PowerShell, from the download directory:
 
 ```powershell
-$file = '.\Temperatursensor-1.0.8-x64-Setup.exe'
+$file = '.\Temperatursensor-1.0.9-x64-Setup.exe'
 $expected = (Get-Content "$file.sha256" -Raw).Split(' ')[0]
 if ((Get-FileHash $file -Algorithm SHA256).Hash -ne $expected) { throw 'Checksum mismatch.' }
 $p = Start-Process $file -ArgumentList '/S' -Wait -PassThru
@@ -53,7 +53,7 @@ usual network request (including IP address), not measurements, device IDs or
 credentials. The app keeps collecting offline. A failed check is retried at
 the next launch or daily check. No background service runs between sessions.
 
-At the bottom of the dashboard, **Automatic app updates** / **Automatische
+In **Settings** (gear icon; dashboard footer in 1.0.6–1.0.8), **Automatic app updates** / **Automatische
 App-Updates** shows the installed version and status. Turn it off to cancel
 a staged update and stop checking; turning it on starts a check immediately.
 An in-flight request may finish but cannot schedule installation after cancellation.

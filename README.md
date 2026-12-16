@@ -7,9 +7,9 @@ Track temperature and humidity in your filament box with a **FreeTec NC7004-675*
 
 Windows 10 or 11 (x64) with Chrome or Edge. Python is bundled. Choose the file ending in **-x64-Setup.exe**, not the source archive. The installer has no Windows Authenticode signature. [Verify its SHA-256](docs/installer.md#install-or-update) before running it.
 
-![Temperatursensor desktop dashboard showing temperature and humidity trends with synthetic sample data](docs/dashboard-108.png)
+![Temperatursensor desktop dashboard showing temperature and humidity trends with synthetic sample data](docs/dashboard-109.png)
 
-*Version 1.0.8 with sample data.*
+*Version 1.0.9 with sample data.*
 
 ## First reading
 
@@ -17,7 +17,7 @@ Windows 10 or 11 (x64) with Chrome or Edge. Python is bundled. Choose the file e
 2. The dashboard opens on the last 24 hours. Choose a period from one hour to one year, then zoom in to inspect a change. Longer histories build up through regular USB imports.
 3. Export the selected period as CSV to keep every reading, not just the points drawn on screen. Display offsets affect only the USB chart and its statistics. The CSV, original readings and logger stay unchanged.
 
-Choose German or English and switch to dark mode in the dashboard. If the logger is missing, the app keeps your history visible. Reconnect it or select **Retry** to request a fresh read.
+Use the **gear** to choose language, appearance, display offsets, updates and history controls. Scroll over the chart to zoom around a reading, or use **+** and **−**. If the logger is missing, the app keeps your history visible. Reconnect it or select **Retry** to request a fresh read.
 
 > **How to read the times:** **Est. / Geschätzt** marks a sample time estimated from consecutive records and the logging interval. **PC** marks when the PC first saw the record. Neither is an exact sensor timestamp. [How offline readings are reconstructed](docs/usage.md#interactive-usb-observation-graphs)
 
@@ -25,7 +25,7 @@ Choose German or English and switch to dark mode in the dashboard. If the logger
 
 Setup installs for your account without adding a service or a startup entry. The app reads at launch, every 60 seconds after a successful read and on detected USB changes. A successful read does not necessarily mean a new measurement.
 
-**Automatic app updates:** Install 1.0.6 or newer once. The Windows app checks GitHub on launch and daily while open, downloads only stable upgrades, verifies a detached signature and installs on normal exit after USB work finishes. Disable **Automatic app updates** at the bottom of the dashboard to cancel a pending update and stop future checks. No readings are sent. See [update and signing details](docs/installer.md#automatic-app-updates).
+**Automatic app updates:** Install 1.0.6 or newer once. The Windows app checks GitHub on launch and daily while open, downloads only stable upgrades, verifies a detached signature and installs on normal exit after USB work finishes. Disable **Automatic app updates** under **Settings** to cancel a pending update and stop future checks. No readings are sent. See [update and signing details](docs/installer.md#automatic-app-updates).
 
 **Window startup:** The installed launcher checks that the window actually appears or reports why it could not be shown. See [startup troubleshooting](docs/installer.md#starting-the-app).
 

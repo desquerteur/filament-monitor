@@ -4,6 +4,23 @@
 
 FreeTec Monitor became Temperatursensor in 1.0.5. Versions 1.0.2–1.0.4 were internal builds, not public releases.
 
+## 1.0.9 · Wheel zoom and a single settings panel · 2026-12-16
+
+Scroll over a reading to zoom in and see exactly which period is on screen.
+
+### Added
+
+- Use the mouse wheel over a time chart to zoom in or step back. The buttons still work on touchscreens.
+- See the displayed period, a time beside the cursor and a picker for individual readings. Estimates and first PC observations remain distinct; neither is an exact device timestamp.
+- Check the theoretical duration from empty at the last verified logging interval under USB details. Actual usable capacity is unknown.
+
+### Changed
+
+- Open the gear for language, appearance, display offsets, signed app updates, manual reset instructions and PC history deletion. A dot marks an update ready to install.
+- Clearing the PC archive still requires separate confirmation. The app does not erase the logger or change its sampling interval.
+
+![Temperatursensor chart with sample readings](docs/dashboard-109.png)
+
 ## 1.0.8 · Chart zoom, dark mode and CSV export · 2026-12-16
 
 Inspect a temperature spike up close or export the whole period for analysis.

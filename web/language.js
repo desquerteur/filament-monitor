@@ -2,6 +2,11 @@
 // Translate only static markup before any user or device data is rendered.
 (() => {
   const english = {
+    "Einstellungen": "Settings",
+    "Schließen": "Close",
+    "Darstellung": "Appearance",
+    "Mit dem Mausrad zoomen": "Scroll to zoom",
+    "Nur App-Updates mit gültiger Signatur werden beim Schließen installiert. Messwerte bleiben auf diesem PC.": "Only app updates with a valid signature install on close. Readings stay on this PC.",
     "Dunkel": "Dark mode",
     "Vergrößern": "Zoom in",
     "Verkleinern": "Zoom out",
@@ -102,6 +107,7 @@
   selector.onchange = () => {
     try {
       localStorage.setItem('language', selector.value);
+      if (document.getElementById('settings').open) sessionStorage.setItem('return-settings','yes');
       const range = document.querySelector('[data-range][aria-pressed=true]');
       if (range) sessionStorage.setItem('switch-range', range.dataset.range);
       history.replaceState(null, '', location.pathname);
