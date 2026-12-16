@@ -53,7 +53,13 @@ class Update {
 
     static int Main(string[] args) {
         int result = 1;
-        try { result = Run(args); } catch (Exception) { /* Fail closed. */ }
+        try {
+            using (var gate = args.Length == 3 ? new System.Threading.EventWaitHandle(
+                    false, System.Threading.EventResetMode.ManualReset,
+                    @"Local\Temperatursensor.Updating.v1") : null) {
+                result = Run(args);
+            }
+        } catch (Exception) { /* Fail closed. */ }
         if (args.Length == 3 && result != 0) {
             System.Windows.Forms.MessageBox.Show(
                 "Update fehlgeschlagen. Bitte die aktuelle Version manuell installieren.\n" +

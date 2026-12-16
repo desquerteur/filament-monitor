@@ -5,6 +5,7 @@ import mimetypes
 import secrets
 import threading
 import socket
+from socketserver import TCPServer
 import sqlite3
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -194,6 +195,9 @@ def make_server(store: Store, *, host="127.0.0.1", port=8766, web_root=None, col
             if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
                 self.allow_reuse_address = False
                 self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
-            super().server_bind()
+            # HTTPServer.server_bind calls getfqdn() between bind and listen.
+            # A stalled Windows DNS Client can block even a literal loopback IP.
+            TCPServer.server_bind(self)
+            self.server_name, self.server_port = self.server_address[:2]
 
     return LoopbackServer(("127.0.0.1", port), Handler)

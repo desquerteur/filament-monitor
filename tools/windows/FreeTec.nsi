@@ -43,6 +43,18 @@ Function ${prefix}.onInit
 !ifdef SANDBOX
   System::Call 'kernel32::OpenEventW(i 0x100000, i 0, w "Local\${TESTID}") p.r0'
 !else
+  ; Hold the setup marker for this process's lifetime. Do not replace a runtime
+  ; while another launch is still importing its first modules.
+  System::Call 'kernel32::CreateEventW(p 0, i 1, i 0, w "Local\Temperatursensor.Setup.v1") p.r1'
+  ${If} $1 == 0
+    Abort
+  ${EndIf}
+  System::Call 'kernel32::OpenEventW(i 0x100000, i 0, w "Local\Temperatursensor.Starting.v1") p.r0'
+  ${If} $0 != 0
+    System::Call 'kernel32::CloseHandle(p r0)'
+    MessageBox MB_ICONSTOP "Temperatursensor wird gestartet. Bitte das Fenster vor der Installation schließen." /SD IDOK
+    Abort
+  ${EndIf}
   System::Call 'kernel32::OpenEventW(i 0x100000, i 0, w "Local\FreeTecMonitor.Activate.v1") p.r0'
 !endif
   ${If} $0 != 0
@@ -74,7 +86,7 @@ FunctionEnd
       Abort "Die bisherige Verknüpfung konnte nicht gesichert werden."
     ${EndIf}
   ${EndIf}
-  CreateShortcut "${folder}\Temperatursensor.lnk" "$INSTDIR\runtime\pythonw.exe" "-E -S -B -m filament_monitor.desktop" "$INSTDIR\web\thermometer-red.ico" 0 SW_SHOWNORMAL "" "Temperatursensor | Temperatur und Luftfeuchtigkeit über USB"
+  CreateShortcut "${folder}\Temperatursensor.lnk" "$INSTDIR\Temperatursensor.exe" "" "$INSTDIR\web\thermometer-red.ico" 0 SW_SHOWNORMAL "" "Temperatursensor | Temperatur und Luftfeuchtigkeit über USB"
   IfErrors 0 +2
     Abort "Verknüpfung konnte nicht erstellt werden."
   GetFileTime "${folder}\Temperatursensor.lnk" $0 $1
@@ -111,7 +123,14 @@ Section
     ${EndIf}
   ${EndIf}
   SetOutPath "$INSTDIR"
-  File /r "${STAGE}\*"
+  File /r /x Temperatursensor.exe "${STAGE}\*"
+  ; A launch during setup may still be displaying the "updating" message.
+  SetOverwrite try
+  File "${STAGE}\Temperatursensor.exe"
+  SetOverwrite on
+  ${IfNot} ${FileExists} "$INSTDIR\Temperatursensor.exe"
+    Abort "Temperatursensor.exe konnte nicht installiert werden."
+  ${EndIf}
   ClearErrors
   !insertmacro Link "${DESK}" "Desktop"
   !insertmacro Link "${MENU}" "Programs"

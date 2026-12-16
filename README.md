@@ -25,6 +25,8 @@ Interactive USB graphs show exact values and estimate offline sample times from 
 
 **Automatic app updates:** Install 1.0.6 or newer once. The Windows app checks GitHub on launch and daily while open, downloads only stable upgrades, verifies a detached signature and installs on normal exit after USB work finishes. Disable **Automatic app updates** at the bottom of the dashboard to cancel a pending update and stop future checks. No readings are sent. See [update and signing details](docs/installer.md#automatic-app-updates).
 
+**Window startup:** The installed launcher checks that the window actually appears or reports why it could not be shown. See [startup troubleshooting](docs/installer.md#starting-the-app).
+
 **Start fresh:** the desktop dashboard can clear the PC USB archive with confirmation. This does **not** erase device memory. See [clearing history and battery logging](docs/usage.md#clearing-history-and-battery-logging).
 
 **Development alternative:** With Python 3.11+ (including py and pythonw) and Chrome or Edge installed, run

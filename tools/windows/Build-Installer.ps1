@@ -37,6 +37,8 @@ try {
     $compilerPath = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
     & $compilerPath /nologo /target:winexe /platform:x64 /optimize+ /reference:System.Windows.Forms.dll "/out:$stage\Update.exe" "$PSScriptRoot\Update.cs"
     if ($LASTEXITCODE -ne 0) { throw 'Update verifier compilation failed.' }
+    & $compilerPath /nologo /target:winexe /platform:x64 /optimize+ "/win32icon:$root\web\thermometer-red.ico" "/out:$stage\Temperatursensor.exe" "$PSScriptRoot\Launcher.cs"
+    if ($LASTEXITCODE -ne 0) { throw 'Window launcher compilation failed.' }
     Set-Content -Encoding ascii "$stage\VERSION" $version
     $modules = '__init__','__main__','desktop','device_capture','freetec','history','lan_bridge','server','storage','usb_probe','updates'
     foreach ($module in $modules) {

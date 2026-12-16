@@ -58,3 +58,9 @@ existing blue accent and a 44 px label target. The 14 px semibold DE/EN label
 and 13 px muted version/status wrap naturally (4 px row, 16 px column gaps).
 Announce changes via a status region. Keep standalone and bridge views free
 of local installation controls.
+
+## Windows launcher feedback
+
+Startup failures use native Windows warning dialogs titled Temperatursensor,
+with German first and English below. Keep the red app icon for the launcher,
+shortcuts and taskbar. Do not cover the dashboard with a custom splash screen.

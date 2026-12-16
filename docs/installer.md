@@ -9,7 +9,7 @@ checks. The target is Windows 10/11 x64 with Chrome or Edge already installed.
 There is no system Python, Git, driver installer or network requirement for setup.
 
 1. Close the monitor and stop any separate command-line collector.
-2. Run `Temperatursensor-1.0.6-x64-Setup.exe` as the current user. Setup places
+2. Run `Temperatursensor-1.0.7-x64-Setup.exe` as the current user. Setup places
    the program in `%LOCALAPPDATA%\Programs\FreeTec Monitor`.
 3. Open **Temperatursensor** from the Start menu or desktop. The app uses
    a separate browser profile and a local dashboard on port 8766. Opening
@@ -21,12 +21,28 @@ There is no system Python, Git, driver installer or network requirement for setu
 For silent installation in PowerShell, from the download directory:
 
 ```powershell
-$file = '.\Temperatursensor-1.0.6-x64-Setup.exe'
+$file = '.\Temperatursensor-1.0.7-x64-Setup.exe'
 $expected = (Get-Content "$file.sha256" -Raw).Split(' ')[0]
 if ((Get-FileHash $file -Algorithm SHA256).Hash -ne $expected) { throw 'Checksum mismatch.' }
 $p = Start-Process $file -ArgumentList '/S' -Wait -PassThru
 if ($p.ExitCode -ne 0) { throw "Setup failed: $($p.ExitCode)" }
 ```
+
+## Starting the app
+
+Start and desktop links now open Temperatursensor.exe in the program folder.
+The launcher watches for the window or an error for up to 32 seconds. If
+Windows keeps the app in the background, select Temperatursensor with Alt+Tab.
+A second launch restores a minimized window and moves an unreachable title bar
+to the primary work area. If the previous process is still finishing a read,
+wait about two minutes and try again. A setup-in-progress message means you
+should wait for installation to finish. No readings need to be cleared.
+
+If an old taskbar pin has a missing icon or still points at pythonw.exe,
+unpin only that shortcut and pin the upgraded Temperatursensor from Start.
+The program never terminates other browsers or resets their profiles.
+No DNS lookup is needed to bind the loopback dashboard. An update check can
+still wait for a network connection independently of the USB reader.
 
 ## Automatic app updates
 

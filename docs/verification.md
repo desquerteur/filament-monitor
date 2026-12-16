@@ -164,3 +164,24 @@ copies. A harness using the older version number and local release metadata
 staged the signed upgrade, waited for process exit and updated the 1.0.5
 installation. The archive hash stayed unchanged. Browser checks exercised
 both languages, the off switch across reload and a fresh check when re-enabled.
+
+## Windows startup regression checks (1.0.7)
+
+Reproduced a silent duplicate launch against a real named event with no window
+using the 1.0.5 code. Separately reproduced a bound but non-listening loopback
+socket and captured a stack in HTTPServer.server_bind → socket.getfqdn.
+The fixed path uses TCPServer.server_bind directly and sets server metadata
+from the actual address. An offline test rejects any reverse lookup.
+
+The Windows tests cover a missing owner window, delayed readiness, denied
+focus, an off-screen minimized window, browser handoff, and a simulated time
+jump during startup. The launcher was also exercised on an isolated Windows
+desktop with a missing runtime, blocked setup and update gates, and a live
+event with no window. No forced restart, sleep or hibernation is part of the
+test suite. Physical sleep and Fast Startup are not implied by these tests.
+
+On Windows, the same installed process and browser window survived two
+Modern Standby cycles. After resume, starting each of the desktop, Start and
+taskbar links restored the minimized window and foreground ownership was
+confirmed against its original window handle. The archive hash was unchanged.
+This was not a Fast Startup shutdown or a forced hibernation test.

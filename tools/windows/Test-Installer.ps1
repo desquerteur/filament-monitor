@@ -26,8 +26,8 @@ foreach ($folder in 'Desktop','Programs') {
     if ($shortcut.IconLocation -notlike "$app\web\thermometer-red.ico,*" -or
         (Get-ItemProperty $key).DisplayName -ne 'Temperatursensor' -or
         (Get-ItemProperty $key).DisplayIcon -ne "$app\web\thermometer-red.ico") { throw 'Incorrect branding.' }
-    if ($shortcut.TargetPath -ne "$app\runtime\pythonw.exe" -or $shortcut.WorkingDirectory -ne $app -or
-        $shortcut.Arguments -ne '-E -S -B -m filament_monitor.desktop') { throw "Invalid $folder shortcut." }
+    if ($shortcut.TargetPath -ne "$app\Temperatursensor.exe" -or $shortcut.WorkingDirectory -ne $app -or
+        $shortcut.Arguments -or !(Test-Path $shortcut.TargetPath)) { throw "Invalid $folder shortcut." }
 }
 if (Test-Path "$app\ops") { throw 'Installer unexpectedly supplied ops data.' }
 New-Item -ItemType Directory "$app\ops\captures" | Out-Null
@@ -61,7 +61,7 @@ Set-Content "$Sandbox\probe.py" $code -Encoding ascii
 Run "$app\runtime\pythonw.exe" '-E -S -B probe.py'
 Run "$app\Uninstall.exe" "/S _?=$app"
 if ((Test-Path $key) -or (Test-Path "$Sandbox\Programs\Temperatursensor.lnk") -or
-    (Test-Path "$app\runtime\pythonw.exe") -or (Test-Path "$app\web") -or
+    (Test-Path "$app\Temperatursensor.exe") -or (Test-Path "$app\runtime\pythonw.exe") -or (Test-Path "$app\web") -or
     (Test-Path "$app\filament_monitor") -or (Get-FileHash $link).Hash -ne $before -or
     (Get-Content "$app\ops\captures\keep.bin") -ne 'sample') { throw 'Uninstall or preservation failed.' }
 Write-Output 'PASS: isolated install, links, upgrade, embedded worker rejection, uninstall, shortcut restore and ops preservation.'

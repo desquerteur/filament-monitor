@@ -1,0 +1,101 @@
+"""Activation and window lifecycle regressions. Never start the real collector."""
+import ctypes
+import os
+import sys
+import unittest
+from unittest.mock import Mock, patch
+from uuid import uuid4
+
+from filament_monitor import desktop
+
+
+class OfflineStartupTests(unittest.TestCase):
+    def test_loopback_startup_does_not_wait_for_dns(self):
+        with patch("socket.getfqdn", side_effect=AssertionError("unexpected DNS lookup")), \
+                patch("socket.gethostbyaddr", side_effect=AssertionError("reverse lookup")):
+            with desktop.make_server(Mock(), port=0) as server:
+                self.assertEqual(server.server_name, "127.0.0.1")
+                self.assertEqual(server.server_port, server.server_address[1])
+                self.assertGreater(server.server_port, 0)
+
+
+@unittest.skipUnless(sys.platform == "win32", "Windows windowing and named events")
+class LaunchTests(unittest.TestCase):
+    def setUp(self):
+        self.kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+        self.kernel.CreateEventW.restype = ctypes.c_void_p
+        self.name = "Local\\Temperatursensor.Test." + uuid4().hex
+        self.event = self.create(self.name)
+
+    def create(self, name):
+        handle = ctypes.c_void_p(self.kernel.CreateEventW(None, False, False, name))
+        self.assertTrue(handle)
+        self.addCleanup(self.kernel.CloseHandle, handle)
+        return handle
+
+    def test_owner_without_window_reports_instead_of_silent_return(self):
+        with patch.object(desktop, "ACTIVATE", self.name), \
+                patch.object(desktop, "app_window", return_value=None), \
+                patch.object(desktop, "notice") as notice, \
+                patch.object(desktop.time, "sleep"), patch.object(desktop, "Store") as store:
+            desktop.main()
+            self.assertEqual(self.kernel.WaitForSingleObject(self.event, 0), 0)
+            store.assert_not_called()
+            self.assertIn("without a visible window", notice.call_args.args[0])
+
+    def test_owner_appears_while_starting_and_signals_only_its_launcher(self):
+        name = "Local\\Temperatursensor.Ready." + uuid4().hex
+        ready = self.create(name)
+        other = self.create("Local\\Temperatursensor.Ready." + uuid4().hex)
+        with patch.dict(os.environ, TEMPERATURSENSOR_READY=name), \
+                patch.object(desktop, "app_window", side_effect=[None, None, ctypes.c_void_p(42)]), \
+                patch.object(desktop, "present", return_value=True), \
+                patch.object(desktop.time, "sleep"), patch.object(desktop, "notice") as notice:
+            desktop.activate_existing(self.event)
+            notice.assert_not_called()
+            self.assertEqual(self.kernel.WaitForSingleObject(ready, 0), 0)
+            self.assertNotEqual(self.kernel.WaitForSingleObject(other, 0), 0)
+
+    def test_denied_foreground_reports_fallback(self):
+        with patch.object(desktop, "app_window", return_value=ctypes.c_void_p(42)), \
+                patch.object(desktop, "present", return_value=False), \
+                patch.object(desktop, "notice") as notice:
+            desktop.activate_existing(self.event)
+            self.assertIn("Alt+Tab", notice.call_args.args[0])
+
+    def test_minimized_offscreen_window_moves_to_work_area(self):
+        user = Mock()
+        user.IsHungAppWindow.return_value = False
+        user.IsIconic.side_effect = [True, False, False]
+        user.MonitorFromRect.side_effect = [0, 1]
+        user.GetForegroundWindow.return_value = 42
+
+        def work(action, unused, pointer, flags):
+            pointer._obj.right, pointer._obj.bottom = 1000, 600
+            return 1
+
+        user.SystemParametersInfoW.side_effect = work
+        with patch.object(ctypes.windll, "user32", user), patch.object(desktop.time, "sleep"):
+            self.assertTrue(desktop.present(ctypes.c_void_p(42)))
+        self.assertEqual(user.SetWindowPos.call_args.args[2:6], (8, 8, 984, 584))
+
+    def test_browser_handoff_to_leftover_profile_cannot_exit_silently(self):
+        child = Mock()
+        child.poll.return_value = 0
+        with patch.object(desktop.subprocess, "Popen", return_value=child), \
+                patch.object(desktop.Path, "is_file", return_value=True), \
+                patch.object(desktop, "window_icons", return_value=[]):
+            with self.assertRaisesRegex(RuntimeError, "Could not find the app window"):
+                desktop.show_window(desktop.Path("unused"), self.event)
+        child.terminate.assert_not_called()
+
+    def test_first_poll_after_sleep_or_disappearing_browser(self):
+        child = Mock()
+        child.poll.return_value = None
+        with patch.object(desktop.subprocess, "Popen", return_value=child), \
+                patch.object(desktop.Path, "is_file", return_value=True), \
+                patch.object(desktop, "window_icons", return_value=[]), \
+                patch.object(desktop, "app_window", return_value=None), \
+                patch.object(desktop.time, "monotonic", side_effect=[1, 200]):
+            with self.assertRaisesRegex(RuntimeError, "Could not find the app window"):
+                desktop.show_window(desktop.Path("unused"), self.event)

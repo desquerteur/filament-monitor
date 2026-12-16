@@ -84,7 +84,29 @@ class Poller:
             self.wait_for_change(self.status["state"] == "captured")
 
 
-def app_window(pid):
+WINDOW_MARK = "EpicNori.Temperatursensor.Window.v1"
+ACTIVATE = "Local\\FreeTecMonitor.Activate.v1"
+
+
+def acknowledge():
+    """Release only this shortcut's watchdog, not all concurrent launches."""
+    name = os.environ.pop("TEMPERATURSENSOR_READY", "")
+    if not name.startswith("Local\\Temperatursensor.Ready."):
+        return
+    kernel = ctypes.windll.kernel32
+    kernel.OpenEventW.restype = ctypes.c_void_p
+    signal = ctypes.c_void_p(kernel.OpenEventW(2, False, name))
+    if signal:
+        kernel.SetEvent(signal)
+        kernel.CloseHandle(signal)
+
+
+def notice(message):
+    acknowledge()
+    ctypes.windll.user32.MessageBoxW(None, message, "Temperatursensor", 0x50030)
+
+
+def app_window(pid=None):
     user = ctypes.windll.user32
     result = []
 
@@ -93,7 +115,8 @@ def app_window(pid):
         handle = ctypes.c_void_p(hwnd)
         owner = ctypes.c_ulong()
         user.GetWindowThreadProcessId(handle, ctypes.byref(owner))
-        if owner.value == pid and user.IsWindowVisible(handle):
+        ours = owner.value == pid if pid is not None else user.GetPropW(handle, WINDOW_MARK)
+        if ours and user.IsWindowVisible(handle):
             name = ctypes.create_unicode_buffer(128)
             user.GetClassNameW(handle, name, len(name))
             if name.value == "Chrome_WidgetWin_1":
@@ -102,6 +125,63 @@ def app_window(pid):
 
     user.EnumWindows(visit, 0)
     return result[0] if result else None
+
+
+def present(handle):
+    """Restore a reachable title bar and confirm actual foreground ownership."""
+    from ctypes.wintypes import RECT
+    user = ctypes.windll.user32
+    user.GetForegroundWindow.restype = ctypes.c_void_p
+    user.MonitorFromRect.restype = ctypes.c_void_p
+    if user.IsHungAppWindow(handle) or not user.IsWindowVisible(handle):
+        return False
+    if user.IsIconic(handle):
+        user.ShowWindowAsync(handle, 9)
+        time.sleep(0.12)
+    if user.IsIconic(handle):
+        return False
+    rect = RECT()
+    if not user.GetWindowRect(handle, ctypes.byref(rect)):
+        return False
+    title = RECT(rect.left + 40, rect.top + 6, rect.right - 40, rect.top + 32)
+    if not user.MonitorFromRect(ctypes.byref(title), 0):
+        work = RECT()
+        if not user.SystemParametersInfoW(48, 0, ctypes.byref(work), 0):
+            return False
+        user.ShowWindowAsync(handle, 9)
+        if not user.SetWindowPos(handle, None, work.left + 8, work.top + 8,
+                                 min(1160, work.right - work.left - 16),
+                                 min(820, work.bottom - work.top - 16), 0x4014):
+            return False
+        time.sleep(0.12)
+    user.SetForegroundWindow(handle)
+    for _ in range(6):
+        if (user.GetForegroundWindow() == handle.value and not user.IsIconic(handle)
+                and user.GetWindowRect(handle, ctypes.byref(rect))
+                and user.MonitorFromRect(ctypes.byref(rect), 0)):
+            return True
+        time.sleep(0.05)
+    return False
+
+
+def activate_existing(event):
+    # This click originated in the foreground. Try directly instead of assuming
+    # the process that owns the event is still servicing a window.
+    ctypes.windll.kernel32.SetEvent(event)
+    for _ in range(20):
+        handle = app_window()
+        if handle:
+            if present(handle):
+                acknowledge()
+                return
+            notice("Fenster nicht erreichbar. Bitte Temperatursensor über Alt+Tab auswählen oder den virtuellen Desktop prüfen.\n"
+                   "Could not bring the window forward. Select Temperatursensor with Alt+Tab or check your virtual desktop.")
+            return
+        time.sleep(0.15)
+    notice("Temperatursensor läuft ohne sichtbares Fenster. Start oder USB-Abschluss kann noch dauern. "
+           "Bitte in zwei Minuten erneut öffnen. Wenn das nicht hilft, Windows neu starten.\n"
+           "Temperatursensor is running without a visible window. Startup or a final USB read may still be in progress. "
+           "Try opening again in two minutes. If this persists, restart Windows.")
 
 
 def taskbar_identity(handle):
@@ -130,7 +210,8 @@ def taskbar_identity(handle):
         fmt = UUID("9f4c2855-9f79-4b39-a8d0-e1d42de1d5f3").bytes_le
         icon = runtime.parent.parent / "web" / "thermometer-red.ico"
         # Set the relaunch properties before AppUserModelID triggers shell refresh.
-        for pid, text in ((2, f'"{runtime}" -E -S -B -m filament_monitor.desktop'),
+        launcher = runtime.parent.parent / "Temperatursensor.exe"
+        for pid, text in ((2, f'"{launcher}"'),
                           (3, f"{icon},0"), (4, "Temperatursensor"),
                           (5, "EpicNori.Temperatursensor")):
             key = ctypes.create_string_buffer(fmt + pid.to_bytes(4, "little"))
@@ -159,11 +240,13 @@ def show_window(folder, activate):
                     if (Path(os.environ[key]) / exe).is_file()), None)
     if not browser:
         raise RuntimeError("Bitte Chrome oder Edge installieren, um das Programm zu öffnen.\nInstall Chrome or Edge to open the app.")
+    env = os.environ.copy()
+    env.pop("TEMPERATURSENSOR_READY", None)
     child = subprocess.Popen([
         str(browser), f"--user-data-dir={folder / 'WindowProfile'}", "--app=http://127.0.0.1:8766/",
         "--no-first-run", "--no-default-browser-check", "--disable-background-mode",
         "--disable-sync", "--disable-extensions", "--window-size=1160,820",
-    ])
+    ], env=env)
     deadline = time.monotonic() + 25
     icons = list(window_icons())
     branded = None
@@ -171,7 +254,6 @@ def show_window(folder, activate):
     while child.poll() is None:
         handle = app_window(child.pid)
         if handle:
-            opened = True
             if branded != handle.value:
                 # The browser can replace its initial icon on navigation. Its favicon
                 # is the same ICO; set both native window sizes as well.
@@ -182,17 +264,28 @@ def show_window(folder, activate):
                 ctypes.windll.user32.GetWindowTextW(handle, title, len(title))
                 if title.value == "Temperatursensor":
                     taskbar_identity(handle)
+                    ctypes.windll.user32.SetPropW(handle, WINDOW_MARK, 1)
                     branded = handle.value
+                    opened = True
+                    if present(handle):
+                        acknowledge()
+                    else:
+                        # Do not block window lifetime tracking behind a dialog.
+                        threading.Thread(target=notice, daemon=True, args=(
+                            "Fenster geöffnet. Bitte Temperatursensor über Alt+Tab auswählen.\n"
+                            "Window opened. Select Temperatursensor with Alt+Tab.",)).start()
+                elif time.monotonic() > deadline:
+                    break
             if ctypes.windll.kernel32.WaitForSingleObject(activate, 0) == 0:
-                user = ctypes.windll.user32
-                if user.IsIconic(handle):
-                    user.ShowWindow(handle, 9)
-                user.SetForegroundWindow(handle)
+                present(handle)
         elif opened or time.monotonic() > deadline:
             break
         time.sleep(0.35)
     if not opened:
-        raise RuntimeError("Fenster konnte nicht geöffnet werden. Bitte andere Temperatursensor-Fenster schließen und erneut versuchen.\nCould not open the window. Close other Temperatursensor windows and try again.")
+        raise RuntimeError("Kein App-Fenster gefunden. Bitte andere Temperatursensor-Fenster schließen "
+                           "und erneut versuchen. Falls kein Fenster sichtbar ist, Windows neu starten.\n"
+                           "Could not find the app window. Close other Temperatursensor windows and try again. "
+                           "If no window is visible, restart Windows.")
     try:
         child.wait(timeout=3)
     except subprocess.TimeoutExpired:
@@ -202,13 +295,13 @@ def show_window(folder, activate):
 def main():
     kernel = ctypes.WinDLL("kernel32", use_last_error=True)
     kernel.CreateEventW.restype = ctypes.c_void_p
-    event = ctypes.c_void_p(kernel.CreateEventW(None, False, False, "Local\\FreeTecMonitor.Activate.v1"))
+    event = ctypes.c_void_p(kernel.CreateEventW(None, False, False, ACTIVATE))
     already_open = ctypes.get_last_error() == 183
     if not event:
         raise ctypes.WinError()
     try:
         if already_open:
-            kernel.SetEvent(event)
+            activate_existing(event)
             return
         path = default_db_path()
         store = Store(path)
@@ -222,7 +315,11 @@ def main():
             try:
                 if updates:
                     updates.start()
-                show_window(path.parent, event)
+                try:
+                    show_window(path.parent, event)
+                except RuntimeError as exc:
+                    notice(str(exc))
+                    return
             finally:
                 poller.close()
                 server.shutdown()
@@ -242,4 +339,4 @@ if __name__ == "__main__":
                    str(exc)) if isinstance(exc, RuntimeError) else (
             "Start fehlgeschlagen. Bitte Schreibzugriff auf die Datenbank und Port 8766 prüfen.\nCould not start. Check database write access and port 8766."
         )
-        ctypes.windll.user32.MessageBoxW(None, message, "Temperatursensor", 0x10)
+        notice(message)
