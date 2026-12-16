@@ -64,3 +64,6 @@ of local installation controls.
 Startup failures use native Windows warning dialogs titled Temperatursensor,
 with German first and English below. Keep the red app icon for the launcher,
 shortcuts and taskbar. Do not cover the dashboard with a custom splash screen.
+
+## Dashboard 1.0.8
+Use the existing Segoe UI stack, 44 px controls, 6 px control corners and 6–20 px wrapping gaps. The selected time is a 17 px tabular readout (14 px on small screens) with its meaning above it. Keep USB timing evidence collapsed. Use local clock boundaries and leave gaps empty. Dark mode uses #0e1926 paper, #162536 panels, #eef5ff text, #b3c5d6 secondary text, #405569 lines, #ff9097 temperature, #83caff humidity and #91e2d3 status. Keep the original red icon.

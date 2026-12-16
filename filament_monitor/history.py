@@ -63,10 +63,26 @@ def sync(db, additions):
     db.execute("INSERT OR REPLACE INTO usb_plot_head VALUES(1,?,?,?)", tuple(last))
 
 
-def window(store, start, end):
-    """Return real paired samples, not averages. Never join across a hidden gap."""
+def validate_window(start, end):
     if not 0 <= start < end <= 253402300799999 or end-start > 367*DAY_MS:
         raise ValueError("invalid plot window")
+
+
+def export_rows(store, start, end):
+    """Yield every confirmed addition, not the decimated chart or repeated USB pages."""
+    validate_window(start, end)
+    with closing(store.connect()) as db:
+        rows = db.execute("SELECT moment,estimated,upper_us,address,temperature,rh,seconds "
+                          "FROM usb_plot WHERE moment BETWEEN ? AND ? ORDER BY moment,capture,address",
+                          (start * 1000, end * 1000 + 999))
+        yield ("estimated_at_utc", "first_seen_utc", "address", "temperature_c", "humidity_rh", "interval_seconds")
+        for moment, estimated, upper, address, temp, rh, interval in rows:
+            yield (stamp(moment) if estimated else "", stamp(upper), address, temp, rh, interval)
+
+
+def window(store, start, end):
+    """Return real paired samples, not averages. Never join across a hidden gap."""
+    validate_window(start, end)
     first = start * 1000
     width = max(1, ((end-start)*1000 + 479)//480)
     count = estimates = gaps = segment = 0

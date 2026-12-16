@@ -38,6 +38,21 @@ class ServerTests(unittest.TestCase):
         finally:
             connection.close()
 
+    def test_usb_csv_has_all_original_points_and_distinct_times(self):
+        from contextlib import closing
+        with closing(self.store.connect()) as db, db:
+            db.executemany("INSERT INTO usb_plot VALUES (?,?,?,?,?,?,?,?,?)",
+                           ((i*1000, i, 256, 21.3, 45, 60, 0, 4000000, i % 2) for i in range(3000)))
+        code, data, headers = self.request("/api/usb.csv?start=1&end=2999")
+        self.assertEqual(code, 200)
+        self.assertEqual(int(headers["Content-Length"]), len(data))
+        lines = data.decode().splitlines()
+        self.assertEqual(len(lines), 3000)
+        self.assertTrue(lines[1].startswith("1970-01-01T00:00:00.001000+00:00,"))
+        self.assertEqual(lines[2], ",1970-01-01T00:00:04.000000+00:00,256,21.3,45,60")
+        for params in ("", "start=1&end=0", "start=0&end=99999999999", "start=1&end=2&end=3"):
+            self.assertEqual(self.request("/api/usb.csv?" + params)[0], 400)
+
     def test_status_never_claims_verified_hardware(self):
         code, body, _ = self.request("/api/status")
         status = json.loads(body)

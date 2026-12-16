@@ -179,3 +179,43 @@ a { color:var(--blue); text-underline-offset:3px; }
 #updates label { display:flex; align-items:center; gap:8px; min-height:44px; cursor:pointer; font-weight:600; }
 #updates input { width:18px; height:18px; accent-color:var(--blue); margin:0; }
 #update-state { color:var(--muted); font-size:13px; }
+
+:root.dark {
+  color-scheme:dark; --paper:#0e1926; --panel:#162536; --ink:#eef5ff;
+  --muted:#b3c5d6; --line:#405569; --plot:#223448; --blue:#83caff;
+  --usb-ink:#91e2d3; --usb-wash:#173937; --warning-ink:#ffd18d;
+}
+.dark .temp,.dark #clear-usb,.dark #clear-error { color:#ff9097; }
+.dark .rh { color:var(--blue); }
+.dark #collector:not([data-state=ok]) { color:var(--warning-ink); }
+.dark #refresh,.dark #correction button,.dark #cancel-clear { background:#295880; border-color:#83caff; }
+.dark #clear-usb:hover,.dark #point,.dark dialog { background:var(--panel); }
+.dark #trend .grid { stroke:var(--line); }
+.dark .dot { stroke:var(--panel); }
+.dark .stats > * { border-color:var(--line); }
+.controls,.inspect { flex-wrap:wrap; gap:10px 20px; }
+.chart-tools,#zoom,#correction { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
+.chart-tools { justify-content:space-between; margin:4px 0; }
+#zoom button,#theme,#correction input {
+  font:inherit; font-weight:600; color:var(--ink); background:var(--panel);
+  border:1px solid var(--line); border-radius:6px; min-width:44px; min-height:44px; padding:6px 10px;
+}
+#zoom button:hover,#theme:hover,#theme[aria-pressed=true] { background:var(--plot); }
+#zoom button:disabled { cursor:default; opacity:.5; }
+#zoom,#usb-export,.timing,#offsets,#offset-state { font-size:14px; }
+#zoom #closer,#zoom #wider { font-size:19px; }
+#usb-export { padding:10px 4px; font-weight:600; }
+#time-label,#offset-state { color:var(--usb-ink); font-weight:600; }
+.stamp { min-width:0; max-width:100%; }
+#point { font-size:17px; font-variant-numeric:tabular-nums; }
+.timing { margin:4px 0 12px; color:var(--muted); }
+.timing summary { cursor:pointer; padding:6px 0; }
+#correction { padding:12px 0; gap:12px; align-items:end; }
+#correction label { display:grid; gap:6px; }
+#correction input { width:9rem; }
+@media(max-width:600px) {
+  #point { font-size:14px; }
+  .controls { gap:8px; }
+  .controls button { flex:auto; }
+  #correction label { width:100%; }
+}

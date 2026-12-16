@@ -1,4 +1,5 @@
 """Desktop-scoped loopback HTTP API. This is not a LAN or production server."""
+import csv
 import io
 import json
 import mimetypes
@@ -11,7 +12,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
-from .history import window
+from .history import export_rows, window
 from .storage import Store, validate_kind, validate_limit
 
 
@@ -84,6 +85,7 @@ def make_server(store: Store, *, host="127.0.0.1", port=8766, web_root=None, col
                 "/api/stats": {"kind"},
                 "/api/usb-snapshot": set(),
                 "/api/usb-window": {"start", "end"},
+                "/api/usb.csv": {"start", "end"},
                 "/api/usb-observations": {"limit"},
                 "/api/export.csv": {"kind", "limit"},
             }
@@ -93,10 +95,14 @@ def make_server(store: Store, *, host="127.0.0.1", port=8766, web_root=None, col
             params = parse_qs(query, keep_blank_values=True, strict_parsing=True)
             if set(params) - allowed[path] or any(len(v) != 1 for v in params.values()):
                 raise ValueError("unknown or repeated query parameter")
-            if path == "/api/usb-window":
+            if path in ("/api/usb-window", "/api/usb.csv"):
                 if set(params) != {"start", "end"}:
                     raise ValueError("start and end required")
-                self.json(200, window(store, int(params["start"][0]), int(params["end"][0])))
+                start, end = int(params["start"][0]), int(params["end"][0])
+                if path == "/api/usb.csv":
+                    self.export_usb(start, end)
+                else:
+                    self.json(200, window(store, start, end))
                 return
             if path == "/api/usb-observations":
                 self.json(200, store.usb_observations(limit=int(params.get("limit", ["500"])[0])))
@@ -126,6 +132,29 @@ def make_server(store: Store, *, host="127.0.0.1", port=8766, web_root=None, col
                 stream = io.StringIO(newline="")
                 store.export_csv(stream, kind=kind, limit=limit if "limit" in params else None)
                 self.send_bytes(200, stream.getvalue().encode("utf-8"), "text/csv; charset=utf-8")
+
+        def export_usb(self, start, end):
+            # Spool large exports before sending headers; don't keep a DB reader
+            # open while a slow client downloads a year of measurements.
+            from tempfile import SpooledTemporaryFile
+            from shutil import copyfileobj
+
+            with SpooledTemporaryFile(max_size=1048576) as stream:
+                text = io.TextIOWrapper(stream, encoding="utf-8", newline="")
+                try:
+                    csv.writer(text).writerows(export_rows(store, start, end))
+                finally:
+                    text.detach()
+                size = stream.tell()
+                stream.seek(0)
+                self.send_response(200)
+                self.send_header("Content-Type", "text/csv; charset=utf-8")
+                self.send_header("Content-Disposition", 'attachment; filename="temperatursensor-usb.csv"')
+                self.send_header("Content-Length", str(size))
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.end_headers()
+                copyfileobj(stream, self.wfile)
 
         def do_POST(self):
             nonlocal token

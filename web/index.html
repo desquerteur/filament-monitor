@@ -17,8 +17,9 @@
         <div><p class="eyebrow">FreeTec NC7004 · USB</p><h1>Temperatursensor</h1></div>
       </div>
       <div class="controls"><div><strong id="collector" role="status">USB-Gerät wird gesucht …</strong>
-        <p id="last-read">Messwerte werden geladen …</p></div>
+        </div>
         <button id="refresh" type="button" title="Gespeicherte Messwerte aktualisieren">Aktualisieren</button>
+        <button type="button" id="theme" aria-pressed="false">Dunkel</button>
         <select id="language" aria-label="Sprache">
           <option value="de" lang="de">Deutsch</option>
           <option value="en" lang="en">English</option>
@@ -41,16 +42,27 @@
           <button data-range="year" type="button">1 Jahr</button>
         </div>
       </div>
-      <p id="warning" class="hardware-notice" hidden>Nicht alle Messwerte konnten aktualisiert werden. Der Verlauf ist möglicherweise veraltet.</p><p id="basis"></p>
+      <p id="warning" class="hardware-notice" hidden>Nicht alle Messwerte konnten aktualisiert werden. Der Verlauf ist möglicherweise veraltet.</p><div class="chart-tools">
+        <p id="basis"></p>
+        <div id="zoom">
+          <button type="button" id="closer" aria-label="Vergrößern">+</button>
+          <button type="button" id="wider" aria-label="Verkleinern">−</button>
+          <button type="button" id="unzoom">Zurücksetzen</button>
+          <a id="usb-export" download="temperatursensor-usb.csv" hidden>USB-CSV ↓</a>
+        </div>
+      </div>
+      <p id="offset-state" hidden></p>
       <div id="chart-body" hidden>
         <div class="inspect">
           <div class="temp"><span>Temperatur</span><strong id="paired-temp"></strong></div>
           <div class="rh"><span>Luftfeuchtigkeit</span><strong id="paired-rh"></strong></div>
-          <div class="stamp"><label for="point">Messwert auswählen</label><select id="point"></select></div>
+          <div class="stamp"><label for="point" id="time-label">Messwert auswählen</label><select id="point"></select></div>
         </div>
         <div id="trend" tabindex="0" role="group" aria-label="Mit den Pfeiltasten durch die Messwerte blättern."></div>
         <p id="limit-note" class="hardware-notice" hidden>Die untere Messgrenze liegt bei 10 % relativer Luftfeuchtigkeit. Werte in diesem Bereich sind nur ein Anhaltspunkt.</p>
-        <p id="window"></p>
+        <details class="timing"><summary>Zeitdetails</summary>
+          <p id="window"></p><p id="last-read"></p>
+        </details>
         <div class="stats">
           <span>Auswahl</span><span>Min.</span><span>Mittel</span><span>Max.</span>
           <b class="temp">°C</b><span id="t-min"></span><span id="t-mean"></span><span id="t-max"></span>
@@ -64,6 +76,16 @@
       </div>
       <a id="catchup-link" href="#catchup" hidden></a>
     </section>
+    <details class="fold" id="offsets">
+      <summary>Anzeigekorrektur</summary>
+      <p>Nur für das USB-Diagramm und seine Statistik. Originale, CSV und Gerät bleiben unverändert.</p>
+      <form id="correction">
+        <label>Temperatur (°C) <input id="dt" required type="number" step="0.1" min="-10" max="10" value="0"></label>
+        <label>Feuchte (Prozentpunkte) <input id="dh" required type="number" step="0.1" min="-20" max="20" value="0"></label>
+        <button type="submit">Übernehmen</button>
+        <button type="button" id="zero">Auf null setzen</button>
+      </form>
+    </details>
     <div class="history-tools">
       <details id="reset-help">
         <summary>Gerätespeicher löschen</summary>
@@ -140,7 +162,7 @@
     <section class="archive" aria-labelledby="archive-title">
       <div class="archive-heading">
         <h2 id="archive-title">CSV-Archiv mit Zeitangaben</h2>
-        <p>Dieses Archiv und der CSV-Export enthalten keine Messwerte aus dem USB-Gerätespeicher.</p>
+        <p>Dieses Archiv und der Export in diesem Abschnitt enthalten keine Messwerte aus dem USB-Gerätespeicher.</p>
       </div>
       <section class="instrument archive-instrument" aria-labelledby="recording-title">
         <div class="instrument-header">

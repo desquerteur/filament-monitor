@@ -64,7 +64,7 @@ async function check(browser, url, now, archived) {
   assert.deepEqual([...(await (await page.request.get(url + icon)).body()).subarray(0,6)], [0,0,1,0,10,0]);
   await page.waitForSelector('#refresh:enabled');
   assert.equal(await page.getAttribute('html','lang'), 'de');
-  assert.equal(await page.getAttribute('[aria-pressed=true]', 'data-range'), '24');
+  assert.equal(await page.getAttribute('[data-range][aria-pressed=true]', 'data-range'), '24');
   if (process.argv[2] === '--day') {
     for (const width of [1160,320]) {
       await page.setViewportSize({width,height:820});
@@ -88,6 +88,37 @@ async function check(browser, url, now, archived) {
     const ticks = () => page.locator('#trend text.rh').allTextContents();
     assert.deepEqual(await ticks(), ['10,0','20,0','30,0','40,0','50,0']);
     assert.match(await page.textContent('#paired-temp'), /,./);
+    // Zoom requests a new window, and display adjustments never enter USB CSV.
+    await page.click('#theme');
+    await page.locator('#offsets summary').click();
+    const raw = await page.textContent('#paired-temp');
+    await page.fill('#dt','1.5');
+    await page.fill('#dh','-2');
+    await page.click('#correction [type=submit]');
+    assert.notEqual(await page.textContent('#paired-temp'),raw);
+    await page.reload();
+    await page.waitForSelector('#refresh:enabled');
+    assert.ok(await page.locator('html.dark').count());
+    assert.equal(await page.inputValue('#dt'),'1.5');
+    assert.notEqual(await page.textContent('#paired-temp'),raw);
+    const exportUrl = () => page.getAttribute('#usb-export','href');
+    const before = await exportUrl();
+    const csv = async () => (await page.request.get(url + await exportUrl())).text();
+    const original = await csv();
+    assert.equal(original.trim().split('\n').length,34);
+    await page.click('#closer');
+    await page.waitForSelector('#refresh:enabled');
+    assert.notEqual(await exportUrl(),before);
+    assert.equal((await csv()).trim().split('\n').length,33);
+    assert.ok((await page.locator('.clock').allTextContents()).every(t=>t.endsWith(':00')));
+    await page.click('#wider');
+    await page.waitForSelector('#refresh:enabled');
+    assert.equal(await exportUrl(),before);
+    await page.locator('#offsets summary').click();
+    await page.click('#zero');
+    assert.equal(await page.textContent('#paired-temp'),raw);
+    assert.equal(await csv(),original);
+    await page.click('#theme');
     const retry = page.waitForResponse('**/api/retry-usb');
     await page.click('#refresh');
     assert.equal((await retry).status(), 202);

@@ -2,6 +2,17 @@
 // Translate only static markup before any user or device data is rendered.
 (() => {
   const english = {
+    "Dunkel": "Dark mode",
+    "Vergrößern": "Zoom in",
+    "Verkleinern": "Zoom out",
+    "Zurücksetzen": "Reset zoom",
+    "Zeitdetails": "Time details",
+    "Anzeigekorrektur": "Display offsets",
+    "Nur für das USB-Diagramm und seine Statistik. Originale, CSV und Gerät bleiben unverändert.": "Only the USB chart and its statistics change. Original records, CSV and logger are unaffected.",
+    "Temperatur (°C)": "Temperature (°C)",
+    "Feuchte (Prozentpunkte)": "Humidity (percentage points)",
+    "Übernehmen": "Apply",
+    "Auf null setzen": "Reset to zero",
     "Automatische App-Updates": "Automatic app updates",
     "USB-Gerät wird gesucht …": "Checking USB…",
     "Messwerte werden geladen …": "Looking for saved readings…",
@@ -56,7 +67,7 @@
     "Der FreeTec NC7004-675 wird nur ausgelesen. Geräteeinstellungen und Firmware bleiben unverändert.": "The FreeTec NC7004-675 is read only. Device settings and firmware remain unchanged.",
     "Importiertes CSV-Archiv": "Imported CSV archive",
     "CSV-Archiv mit Zeitangaben": "Timestamped CSV archive",
-    "Dieses Archiv und der CSV-Export enthalten keine Messwerte aus dem USB-Gerätespeicher.": "Separate timestamped dataset. USB stored readings are not included here or in the CSV export.",
+    "Dieses Archiv und der Export in diesem Abschnitt enthalten keine Messwerte aus dem USB-Gerätespeicher.": "This archive and its own CSV export exclude USB readings.",
     "Letzter Messwert mit Zeitangabe": "Latest timestamped reading",
     "Keine Zeitangabe vorhanden": "No timestamp available",
     "Lokale Messwerte werden geladen …": "Loading local records…",

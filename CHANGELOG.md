@@ -1,0 +1,81 @@
+# Changelog
+
+[Download the latest Windows release](https://github.com/desquerteur/filament-monitor/releases/latest) · [All releases](https://github.com/desquerteur/filament-monitor/releases)
+
+FreeTec Monitor became Temperatursensor in 1.0.5. Versions 1.0.2–1.0.4 were internal builds, not public releases.
+
+## 1.0.8 · Chart zoom, dark mode and CSV export · 2026-12-16
+
+Inspect a temperature spike up close or export the whole period for analysis.
+
+### Added
+
+- Switch to dark mode and zoom in on the charts.
+- Adjust temperature and humidity on the USB chart and in its statistics. Display offsets never change stored readings, CSV exports or the logger.
+- Export USB history for the selected period as CSV. The file includes every reading in the selection, even when the chart draws fewer points.
+
+### Changed
+
+- Aligned chart ticks make it easier to compare temperature and humidity at the same time.
+- Clearer time labels distinguish estimates from the first PC observation. Neither is an exact sensor timestamp.
+
+![Temperatursensor dashboard with sample readings](docs/dashboard-108.png)
+
+## 1.0.7 · Reliable Windows startup · 2026-12-16
+
+Opening a shortcut now brings the dashboard into view or explains why it could not start.
+
+### Fixed
+
+- Starting the local dashboard no longer waits for a reverse DNS lookup.
+- A second launch restores a minimized window and moves an off-screen title bar back within reach.
+- The launcher reports slow starts, incomplete installations and attempts to open the app during setup in German or English.
+
+If an old taskbar pin still points to `pythonw.exe`, unpin it and pin Temperatursensor again from Start.
+
+## 1.0.6 · Automatic app updates · 2026-12-16
+
+Install this version manually once to receive future stable updates when you close the app.
+
+### Added
+
+- The desktop checks GitHub at launch and every 24 hours while open. Measurements stay on your PC.
+- The updater verifies a detached signature and waits for active USB reads to finish before installing on normal exit.
+- See the installed version or switch off **Automatic app updates** at the bottom of the dashboard.
+
+## 1.0.5 · Bilingual dashboard and USB reconnect · 2026-12-16
+
+FreeTec Monitor is now **Temperatursensor**. The upgrade keeps your saved readings.
+
+### Added
+
+- Choose German or English. The app remembers your choice.
+- Select one of six periods from one hour to one year. The dashboard opens on the last 24 hours.
+- Reconnect the logger to start a fresh read automatically, or select **Retry**.
+
+### Changed
+
+- Long views preserve peaks and calculate averages from every reading in the selected period. Import regularly over USB to build up history on your PC.
+- Temperature scales adjust to the data. Humidity scales expand beyond 10–50% when needed.
+- A red thermometer identifies the app in Start, on the desktop and in the dashboard.
+
+Estimated sample times remain distinct from first PC observations.
+
+## 1.0.1 · Offline reading times · 2026-12-15
+
+Readings recorded while unplugged no longer pile up at reconnect when the app can reconstruct a continuous run.
+
+### Fixed
+
+- **Est.** uses consecutive storage slots, the logging interval and the surrounding PC reads. **PC** marks only the first observation. Exact sensor timestamps remain unknown.
+- The dashboard recalculates existing captures when you view them. No reimport or logger reset is needed.
+
+## 1.0.0 · First Windows installer · 2026-12-12
+
+Install FreeTec Monitor for your Windows account and view temperature and humidity from a FreeTec NC7004-675 over USB.
+
+### Added
+
+- View the full selected time window. PC read times are not sensor timestamps.
+- Catch up on newly recorded storage pages after reconnecting the logger.
+- Clear the PC USB archive after confirmation without erasing the logger.

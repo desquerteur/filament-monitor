@@ -186,13 +186,95 @@
   const localTime = r => date(timeOf(r));
   const pointLabel = r => (r.estimated_at ? tr('Geschätzt ', 'Est. ') : 'PC ') + localTime(r);
 
+  const zooms = [];
+  let deltaT = 0, deltaH = 0;
+  function setDark(active) {
+    document.documentElement.classList.toggle('dark', active);
+    $('theme').setAttribute('aria-pressed', String(active));
+  }
+  $('theme').onclick = () => {
+    const active = !document.documentElement.classList.contains('dark');
+    setDark(active);
+    try { localStorage.setItem('dark', String(active)); } catch {}
+  };
+  function setOffsets(t, h) {
+    if (!number(t) || !number(h) || Math.abs(t)>10 || Math.abs(h)>20) return;
+    deltaT = $('dt').value = t;
+    deltaH = $('dh').value = h;
+    $('offset-state').hidden = !t && !h;
+    $('offset-state').textContent = tr('Anzeigekorrektur: ', 'Display offsets: ') +
+      format(t) + ' °C · ' + format(h) + tr(' Prozentpunkte · CSV unverändert', ' percentage points · CSV unchanged');
+    drawChart();
+  }
+  try {
+    setDark(localStorage.getItem('dark') === 'true');
+    setOffsets(...JSON.parse(localStorage.getItem('offsets') || '[0,0]'));
+  } catch {}
+  $('correction').onsubmit = e => {
+    e.preventDefault();
+    setOffsets($('dt').valueAsNumber, $('dh').valueAsNumber);
+    try { localStorage.setItem('offsets', JSON.stringify([deltaT, deltaH])); } catch {}
+  };
+  $('zero').onclick = () => {
+    setOffsets(0, 0);
+    try { localStorage.removeItem('offsets'); } catch {}
+  };
+
+  // Requery instead of magnifying the reduced preview. Keep the chosen point
+  // inside the new window even when it is at the very edge of the old one.
+  async function zoom(direction) {
+    if (busy || !bounds || dialog.open) return;
+    const previous = zooms.slice(), prior = periodData;
+    if (direction > 0) {
+      const [a,b] = bounds;
+      const span = Math.max(900000, Math.floor((b-a)/2));
+      if (span >= b-a || !points[cursor]) return;
+      const start = Math.max(a, Math.min(b-span, timeOf(points[cursor]) - Math.floor(span/2)));
+      zooms.push([start, start+span]);
+    } else if (direction < 0) zooms.pop();
+    else zooms.length = 0;
+    await refresh();
+    if (periodData === prior) {
+      zooms.splice(0, zooms.length, ...previous);
+      renderChart();
+    }
+  }
+  $('closer').onclick = () => zoom(1);
+  $('wider').onclick = () => zoom(-1);
+  $('unzoom').onclick = () => zoom(0);
+
+  function clockTicks(start, end, capacity) {
+    const span = end-start;
+    if (span < 300000) return [];
+    const need = Math.max(span / capacity / 60000, span > 86400000 ? 1440 : 0);
+    const step = [5,10,15,30,60,120,180,240,360,480,720,1440,2880,4320,10080,20160,43200,86400,129600,259200]
+      .find(n => n >= need) || 525600;
+    const tick = new Date(start);
+    tick.setHours(0,0,0,0);
+    if (step >= 43200) tick.setDate(1);
+    const ticks = [];
+    while (tick.getTime() <= end) {
+      if (tick.getTime() >= start) {
+        ticks.push([tick.getTime(), step >= 1440
+          ? tick.toLocaleDateString(locale, step >= 43200 ? {month:'short',year:'2-digit'} : {month:'short',day:'numeric'})
+          : tick.toLocaleTimeString(locale, {hour:'2-digit', minute:'2-digit', hourCycle:'h23'})]);
+      }
+      if (step >= 43200) tick.setMonth(tick.getMonth() + Math.round(step/43200));
+      else tick.setMinutes(tick.getMinutes()+step);
+    }
+    return ticks;
+  }
+
   function selectRecord(index) {
     if (!points.length) return;
     cursor = Math.max(0, Math.min(points.length - 1, index));
     const r = points[cursor];
     $('point').selectedIndex = cursor;
-    $('paired-temp').textContent = format(r.temperature_c) + ' °C';
-    $('paired-rh').textContent = r.humidity_rh + tr(' % r. F.', ' % RH');
+    $('time-label').textContent = range === 'page' ? tr('Speicheradresse','Memory address') :
+      r.estimated_at ? tr('Geschätzte Messzeit · Ortszeit','Estimated sample time · Local') :
+      tr('Erstmals am PC · keine Messzeit','First seen by PC · not sample time');
+    $('paired-temp').textContent = format(r.temperature_c + deltaT) + ' °C';
+    $('paired-rh').textContent = (deltaH ? format(r.humidity_rh + deltaH) : r.humidity_rh) + tr(' % r. F.', ' % RH');
     $('window').textContent = range === 'page' ? tr('Messzeitpunkt unbekannt.', 'Sample time unknown.') :
       (r.estimated_at
         ? tr('Geschätzt: ', 'Estimated: ') + localTime(r) + tr(' · Messintervall: ', ' · Logger interval: ') + r.interval_seconds / 60 + ' min · '
@@ -221,24 +303,25 @@
       add('line', {x1:left, x2:right, y1:y, y2:y, class:'grid'});
     }
     const capacity = Math.max(2, Math.floor((right-left) / 110) + 1);
-    const ticks = byPage ? Math.min(points.length, capacity) : start === end ? 1 : capacity;
-    for (let k = 0; k < ticks; k++) {
-      const fraction = ticks === 1 ? 0.5 : k / (ticks - 1);
-      const i = Math.round(fraction * (points.length - 1));
-      const d = new Date(start + fraction * (end - start));
-      const text = byPage ? '#' + points[i].address : bounds && k === ticks - 1 ? tr('Jetzt', 'Now') : end - start > 86400000
-        ? d.toLocaleDateString(locale, range === 'year' ? {month:'short', year:'2-digit'} : {month:'short', day:'numeric'})
-        : d.toLocaleTimeString(locale, {hour:'2-digit', minute:'2-digit', hourCycle:'h23'});
-      const x = byPage ? xs[i] : left + fraction * (right - left);
-      add('text', {x, y:bottom+24, 'text-anchor':'middle'}, text);
+    const ticks = byPage ? Math.min(points.length,capacity) : 0;
+    for (let k=0; k<ticks; k++) {
+      const i = ticks === 1 ? 0 : Math.round(k*(points.length-1)/(ticks-1));
+      add('text', {x:xs[i], y:bottom+24, 'text-anchor':'middle'}, '#' + points[i].address);
+    }
+    if (!byPage) {
+      for (const [t,label] of clockTicks(start, end, capacity)) {
+        const x = left + (t-start)/(end-start)*(right-left);
+        add('text', {x, y:bottom+24, 'text-anchor':'middle', class:'clock'}, label);
+      }
     }
     const guide = add('line', {y1:top, y2:bottom, class:'guide'});
     const traces = ['temperature_c','humidity_rh'].map((field, j) => {
-      const values = points.map(p => p[field]);
+      const offset = j ? deltaH : deltaT;
+      const values = points.map(p => p[field] + offset);
       const low = Math.min(...values), high = Math.max(...values);
       const key = j ? 'h' : 't', cls = j ? 'rh' : 'temp';
       $(key+'-min').textContent = format(low);
-      $(key+'-mean').textContent = format(periodData ? (j ? periodData.mean_h : periodData.mean_t) :
+      $(key+'-mean').textContent = format(periodData ? (j ? periodData.mean_h : periodData.mean_t) + offset :
         values.reduce((a,b) => a+b, 0) / values.length);
       $(key+'-max').textContent = format(high);
       const [base, ceiling] = j ? humidityScale(low, high) : temperatureScale(low, high);
@@ -305,14 +388,12 @@
       const count = periodData?.count ?? points.length;
       const estimates = periodData?.estimates ?? points.filter(r => r.estimated_at).length;
       basis = names[range] + tr(' · Ortszeit',' · Local time');
-      if (bounds) basis += ' · ' + bounds.map(date).join(' – ');
+      if (zooms.length) basis = 'Zoom · ' + Math.round((bounds[1]-bounds[0])/60000).toLocaleString(locale) + ' min';
       if (points.length) {
         summary = tr('Messwerte: ', 'Readings: ') + count.toLocaleString(locale);
         if (estimates) summary += tr(' · Zeit geschätzt: ', ' · Estimated times: ') + estimates.toLocaleString(locale);
         if (count > points.length) summary += tr(' · Diagramm zeigt Stützpunkte und Extremwerte', ' · Chart shows selected points and extrema');
         if (periodData?.gaps) summary += tr(' · Lücken: ', ' · Gaps: ') + periodData.gaps.toLocaleString(locale);
-        summary += tr(' · Daten von ', ' · Data from ') + localTime(points[0]) +
-          tr(' bis ', ' to ') + localTime(points.at(-1));
       } else {
         summary = tr('Keine neuen Werte im gewählten Zeitraum. Siehe Verlauf oder USB-Seite.',
           'No additions in this period. See Recent or USB page.');
@@ -320,7 +401,14 @@
       if (!bounds && count === observationLimit) summary += tr(' · Letzte 2.000 Werte', ' · Latest 2,000 readings');
     }
     $('limit-note').hidden = !points.some(r => r.humidity_rh <= 11);
-    $('basis').textContent = basis + tr(' · Genaue Messzeiten unbekannt', ' · Exact sample times unknown');
+    $('basis').textContent = basis;
+    $('zoom').hidden = !bounds || (!points.length && !zooms.length);
+    $('closer').disabled = !bounds || !points.length || bounds[1]-bounds[0] <= 900000;
+    $('wider').disabled = $('unzoom').disabled = !zooms.length;
+    const link = $('usb-export');
+    link.hidden = !bounds || !points.length || location.protocol !== 'http:';
+    if (!link.hidden) link.href = '/api/usb.csv?start=' + bounds[0] + '&end=' + bounds[1];
+    else link.removeAttribute('href');
     const status = $('usb-observation-status');
     if (status.textContent !== summary) status.textContent = summary;
     if (!points.length) {
@@ -335,7 +423,11 @@
     }
     cursor = previous ? points.findIndex(p => p.address === previous.address && p.first_observed_at === previous.first_observed_at) : -1;
     if (cursor < 0) cursor = points.length-1;
-    const labels = points.map(r => (byPage ? tr('Adresse ', 'Address ') : pointLabel(r) + ' · #') + r.address);
+    const labels = points.map((r,i) => {
+      if (byPage) return tr('Adresse ', 'Address ') + r.address;
+      const duplicate = [points[i-1], points[i+1]].some(p => p && timeOf(p) === timeOf(r));
+      return pointLabel(r) + (duplicate ? ' · #' + r.address : '');
+    });
     const select = $('point');
     if (select.length !== labels.length || labels.some((label, i) => select.options[i].textContent !== label)) {
       select.replaceChildren(...labels.map((label,i) => new Option(label,i)));
@@ -344,7 +436,8 @@
   }
   $('archive-views').onclick = $('ranges').onclick = async e => {
     const next = e.target.dataset.range;
-    if (!next || next === range || busy) return;
+    if (!next || busy || (next === range && !zooms.length)) return;
+    if (next === range) return zoom(0);
     await refresh(next);
   };
   $('point').onchange = e => selectRecord(e.target.selectedIndex);
@@ -362,7 +455,8 @@
         return true;
       }
       if (requested !== '0') {
-        const end = Date.now(), start = periodStart(requested, end);
+        const now = Date.now();
+        const [start,end] = requested === range && zooms.length ? zooms.at(-1) : [periodStart(requested, now), now];
         const data = await get(`/api/usb-window?start=${start}&end=${end}`, signal);
         if (data.start !== start || data.end !== end || !Array.isArray(data.points) ||
             data.points.length > 2880 || !Number.isSafeInteger(data.count) ||
@@ -437,6 +531,7 @@
       clearToken = null;
       $('clear-usb').disabled = true;
       renderUsbSnapshot(null);
+      zooms.length = 0;
       range = '24';
       chartKey = undefined;
       renderChart();
@@ -633,6 +728,7 @@
       const s = lastUsbSnapshot;
       $('last-read').textContent = s ? (s.transport_verified ? tr('Letzte USB-Abfrage: ', 'Last USB read: ') : tr('Importiert: ', 'Imported: ')) + date(s.observed_at) : tr('Keine gespeicherte Abfrage', 'No saved read');
       if (ok && requested !== range) {
+        zooms.length = 0;
         range = requested;
         cursor = -1;
       }
