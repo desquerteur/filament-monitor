@@ -24,8 +24,10 @@ module.exports = async function checkRecovery(browser, url, now, server) {
   assert.equal(await count(), 1440);
   const last = await page.textContent('#paired-temp');
   // Real listener loss in the read-only view (no token, collector or updater).
+  assert.equal(await page.isVisible('#csv-open'), false);
   await server('stop');
   await offline();
+  assert.equal(await page.isVisible('#csv-open'), false);
   assert.match(await page.innerText('#offline'), /lokale Server.*nicht/);
   assert.match(await page.innerText('#shortcut'), /Windows-Verknüpfung/);
   assert.equal(await page.isVisible('#refresh'), false);

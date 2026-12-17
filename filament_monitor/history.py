@@ -1,6 +1,6 @@
 """Indexed projection of confirmed additions and bounded, peak-preserving plots."""
 from contextlib import closing
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 DAY_MS = 86_400_000
 
@@ -10,7 +10,7 @@ def micros(stamp):
 
 
 def stamp(us):
-    return datetime.fromtimestamp(us / 1_000_000, timezone.utc).isoformat(timespec="microseconds")
+    return (datetime(1970, 1, 1, tzinfo=timezone.utc) + timedelta(microseconds=us)).isoformat(timespec="microseconds")
 
 
 def initialize(db):
@@ -83,6 +83,46 @@ def export_rows(store, start, end):
 def window(store, start, end):
     """Return real paired samples, not averages. Never join across a hidden gap."""
     validate_window(start, end)
+    with closing(store.connect()) as db:
+        db.row_factory = None
+        rows = db.execute("SELECT * FROM usb_plot WHERE moment BETWEEN ? AND ? "
+                          "ORDER BY moment,capture,address", (start*1000, end*1000 + 999))
+        return _summarize(rows, start, end)
+
+
+def csv_window(store, kind, start=None, end=None):
+    """Plot only imported rows. The default extent includes older files too."""
+    if start is not None and not 0 <= start < end <= 253402300799999:
+        raise ValueError("invalid CSV window")
+    with closing(store.connect()) as db:
+        db.execute("BEGIN")
+        if start is None:
+            limits = [db.execute(
+                "SELECT timestamp FROM readings WHERE kind=? ORDER BY timestamp " + order + " LIMIT 1",
+                (kind,)).fetchone() for order in ("ASC", "DESC")]
+            if not limits[0]:
+                return _summarize([], 0, 900000)
+            start, end = [micros(row[0])//1000 for row in limits]
+            if end - start < 900000:
+                start = max(0, min(253402300799999-900000, (start+end-900000)//2))
+                end = start + 900000
+        # The validated readings archive uses fixed-width UTC microseconds.
+        lo = stamp(start*1000).replace("+00:00", "Z")
+        hi = stamp(end*1000+999).replace("+00:00", "Z")
+        rows = db.execute(
+            "SELECT timestamp,id,temperature_c,humidity_pct FROM readings "
+            "WHERE kind=? AND timestamp BETWEEN ? AND ? ORDER BY timestamp,id",
+            (kind, lo, hi))
+
+        def samples():
+            for value, row_id, temp, rh in rows:
+                t = micros(value)
+                yield (t, 0, row_id, temp, rh, 0, t, t, 0)
+
+        return _summarize(samples(), start, end)
+
+
+def _summarize(rows, start, end):
     first = start * 1000
     width = max(1, ((end-start)*1000 + 479)//480)
     count = estimates = gaps = segment = 0
@@ -91,38 +131,33 @@ def window(store, start, end):
     samples, group = [], []
     bucket = -1
     raw = []
-    with closing(store.connect()) as db:
-        db.row_factory = None
-        rows = db.execute("SELECT * FROM usb_plot WHERE moment BETWEEN ? AND ? "
-                          "ORDER BY moment,capture,address", (first, end*1000 + 999))
-        for row in rows:
-            t, _, _, temp, rh, _, _, _, estimated = row
-            if previous is not None and (t == previous or t-previous > 180_000_000):
-                segment += 1
-                gaps += int(t != previous)
-            previous = t
-            item = (count, segment, row)
-            if count < 2000:
-                raw.append(item)
-            count += 1
-            total_t += temp
-            total_h += rh
-            estimates += estimated
-            key = min(479, (t-first)//width)
-            if key != bucket:
-                samples.extend(group)
-                group = [item]*6
-                bucket = key
-            group[1] = item
-            if temp < group[2][2][3]:
-                group[2] = item
-            if temp > group[3][2][3]:
-                group[3] = item
-            if rh < group[4][2][4]:
-                group[4] = item
-            if rh > group[5][2][4]:
-                group[5] = item
-
+    for row in rows:
+        t, _, _, temp, rh, _, _, _, estimated = row
+        if previous is not None and (t == previous or t-previous > 180_000_000):
+            segment += 1
+            gaps += int(t != previous)
+        previous = t
+        item = (count, segment, row)
+        if count < 2000:
+            raw.append(item)
+        count += 1
+        total_t += temp
+        total_h += rh
+        estimates += estimated
+        key = min(479, (t-first)//width)
+        if key != bucket:
+            samples.extend(group)
+            group = [item]*6
+            bucket = key
+        group[1] = item
+        if temp < group[2][2][3]:
+            group[2] = item
+        if temp > group[3][2][3]:
+            group[3] = item
+        if rh < group[4][2][4]:
+            group[4] = item
+        if rh > group[5][2][4]:
+            group[5] = item
     samples.extend(group)
     chosen = raw if count <= 2000 else sorted(set(samples))
     points = []

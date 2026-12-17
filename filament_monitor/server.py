@@ -14,7 +14,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from . import diagnostics
-from .history import export_rows, window
+from .history import csv_window, export_rows, window
 from .storage import Store, validate_kind, validate_limit
 
 
@@ -24,6 +24,8 @@ def make_server(store: Store, *, host="127.0.0.1", port=8766, web_root=None, col
     root = Path(web_root or Path(__file__).resolve().parent.parent / "web").resolve()
 
     mutation = threading.Lock()
+    upload = threading.Lock()
+    preview = None
     closing = threading.Event()
     session = secrets.token_hex(12) if collection else None
     token = secrets.token_urlsafe(32) if callable(getattr(collection, "clear", None)) else None
@@ -90,9 +92,10 @@ def make_server(store: Store, *, host="127.0.0.1", port=8766, web_root=None, col
                 "/api/stats": {"kind"},
                 "/api/usb-snapshot": set(),
                 "/api/usb-window": {"start", "end"},
-                "/api/usb.csv": {"start", "end"},
+                "/api/usb.csv": {"start", "end", "excel"},
+                "/api/csv-window": {"kind", "start", "end"},
                 "/api/usb-observations": {"limit"},
-                "/api/export.csv": {"kind", "limit"},
+                "/api/export.csv": {"kind", "limit", "excel"},
             }
             if path not in allowed:
                 self.json(404, {"error": "not found"})
@@ -100,12 +103,21 @@ def make_server(store: Store, *, host="127.0.0.1", port=8766, web_root=None, col
             params = parse_qs(query, keep_blank_values=True, strict_parsing=True)
             if set(params) - allowed[path] or any(len(v) != 1 for v in params.values()):
                 raise ValueError("unknown or repeated query parameter")
+            excel = params.pop("excel", None)
+            if excel is not None and excel != ["de"]:
+                raise ValueError("unknown export format")
+            if path == "/api/csv-window":
+                kind = validate_kind(params.pop("kind", ["live"])[0])
+                if params and set(params) != {"start", "end"}:
+                    raise ValueError("start and end required")
+                self.json(200, csv_window(store, kind, **{k: int(v[0]) for k, v in params.items()}))
+                return
             if path in ("/api/usb-window", "/api/usb.csv"):
                 if set(params) != {"start", "end"}:
                     raise ValueError("start and end required")
                 start, end = int(params["start"][0]), int(params["end"][0])
                 if path == "/api/usb.csv":
-                    self.export_usb(start, end)
+                    self.export_file(bool(excel), period=(start, end))
                 else:
                     self.json(200, window(store, start, end))
                 return
@@ -125,8 +137,8 @@ def make_server(store: Store, *, host="127.0.0.1", port=8766, web_root=None, col
                     "awaiting_reset": store.awaiting_reset(),
                     **({"clear_token": token} if token and not self.headers.get("X-FreeTec-Bridge") else {}),
                     "hardware_verified": False, "mode": "local-only",
-                    "live_readings": store.stats(kind="live")["count"],
-                    "demo_readings": store.stats(kind="demo")["count"],
+                    "live_readings": store.count("live"),
+                    "demo_readings": store.count("demo"),
                 })
             elif path == "/api/readings":
                 self.json(200, {"kind": kind, "readings": store.readings(kind=kind, limit=limit)})
@@ -135,40 +147,92 @@ def make_server(store: Store, *, host="127.0.0.1", port=8766, web_root=None, col
             elif path == "/api/usb-snapshot":
                 self.json(200, store.usb_snapshot())
             else:
-                stream = io.StringIO(newline="")
-                store.export_csv(stream, kind=kind, limit=limit if "limit" in params else None)
-                self.send_bytes(200, stream.getvalue().encode("utf-8"), "text/csv; charset=utf-8")
+                self.export_file(bool(excel), kind=kind, limit=limit if "limit" in params else None)
 
-        def export_usb(self, start, end):
+        def export_file(self, excel, *, kind=None, limit=None, period=None):
             # Spool large exports before sending headers; don't keep a DB reader
             # open while a slow client downloads a year of measurements.
             from tempfile import SpooledTemporaryFile
             from shutil import copyfileobj
 
             with SpooledTemporaryFile(max_size=1048576) as stream:
-                text = io.TextIOWrapper(stream, encoding="utf-8", newline="")
+                text = io.TextIOWrapper(stream, encoding="utf-8-sig" if excel else "utf-8", newline="")
                 try:
-                    csv.writer(text).writerows(export_rows(store, start, end))
+                    if period is None:
+                        store.export_csv(text, kind=kind, limit=limit, excel=excel)
+                    else:
+                        writer = csv.writer(text, delimiter=";" if excel else ",")
+                        for row in export_rows(store, *period):
+                            if excel:
+                                row = [str(n).replace(".", ",") if isinstance(n, float) else n for n in row]
+                            writer.writerow(row)
                 finally:
                     text.detach()
                 size = stream.tell()
                 stream.seek(0)
                 self.send_response(200)
                 self.send_header("Content-Type", "text/csv; charset=utf-8")
-                self.send_header("Content-Disposition", 'attachment; filename="temperatursensor-usb.csv"')
+                source = kind or "usb"
+                suffix = "-de" if excel else ""
+                self.send_header("Content-Disposition", f'attachment; filename="temperatursensor-{source}{suffix}.csv"')
                 self.send_header("Content-Length", str(size))
                 self.send_header("Cache-Control", "no-store")
                 self.send_header("X-Content-Type-Options", "nosniff")
                 self.end_headers()
                 copyfileobj(stream, self.wfile)
 
+        def csv_upload(self, supplied):
+            from .csv_import import MAX_BYTES, InputError, read_csv
+
+            nonlocal preview
+            if not upload.acquire(blocking=False):
+                self.json(409, {"error": "busy"})
+                return
+            try:
+                self.connection.settimeout(15)
+                try:
+                    size = int(self.headers.get("Content-Length", "0"))
+                except ValueError:
+                    size = -1
+                if not 0 <= size <= MAX_BYTES or len(self.headers.get_all("Content-Length", [])) != 1:
+                    self.json(413, {"error": "size"})
+                    return
+                offset = self.headers.get("X-CSV-Offset")
+                confirm = self.headers.get("X-CSV-Preview")
+                commit = self.path == "/api/csv/import"
+                data = self.rfile.read(size)
+                if len(data) != size:
+                    self.json(400, {"error": "format"})
+                    return
+                with mutation:
+                    if closing.is_set() or (updates and updates.status["state"] == "installing"):
+                        self.json(409, {"error": "busy"})
+                        return
+                    if not secrets.compare_digest(supplied, token):
+                        self.json(403, {"error": "preview"})
+                        return
+                    if commit and (not confirm or preview != (confirm, offset)):
+                        self.json(409, {"error": "preview"})
+                        return
+                    result = read_csv(store, data, offset=offset, confirm=confirm if commit else None)
+                    preview = None if commit else (result["digest"], offset)
+                self.json(200, result)
+            except InputError as exc:
+                self.json(409 if exc.code in ("preview", "busy") else 400, {"error": exc.code, "line": exc.line})
+            except (OSError, sqlite3.Error) as exc:
+                diagnostics.error("request_error", exc)
+                self.json(409, {"error": "busy"})
+            finally:
+                upload.release()
+
         def do_POST(self):
             nonlocal token
             retry = self.path == "/api/retry-usb" and callable(getattr(collection, "retry", None))
             setting = updates is not None and self.path in ("/api/updates/on", "/api/updates/off")
             install = updates is not None and self.path == "/api/updates/install"
+            importing = self.path in ("/api/csv/preview", "/api/csv/import")
             if (self.command != "POST" or not token or self.headers.get("X-FreeTec-Bridge")
-                    or not (retry or setting or install or self.path == "/api/clear-usb")):
+                    or not (retry or setting or install or importing or self.path == "/api/clear-usb")):
                 self.json(405, {"error": "read-only API"})
                 return
             host = self.headers.get("Host")
@@ -177,8 +241,16 @@ def make_server(store: Store, *, host="127.0.0.1", port=8766, web_root=None, col
                     or self.headers.get_all("Origin") != ["http://" + host]
                     or self.headers.get_all("Host") != [host]
                     or self.headers.get("Transfer-Encoding")
-                    or self.headers.get_content_type() != "application/json"):
+                    or self.headers.get_content_type() != (
+                        "application/octet-stream" if importing else "application/json")):
                 self.json(403, {"error": "Local confirmation required."})
+                return
+            if importing:
+                supplied = self.headers.get("X-FreeTec-Token", "")
+                if not supplied.isascii() or not secrets.compare_digest(supplied, token):
+                    self.json(403, {"error": "preview"})
+                    return
+                self.csv_upload(supplied)
                 return
             try:
                 self.connection.settimeout(4)

@@ -13,7 +13,41 @@ py -3 -m filament_monitor --db C:\path\readings.sqlite3 export C:\path\output.cs
 
 `--db` is a global option and belongs before the subcommand. Default database: `%LOCALAPPDATA%/FilamentMonitor/readings.sqlite3` on Windows, with a home-directory fallback under `~/.local/share/filament-monitor`. The server binds to loopback only; changing `--host` is not a supported LAN-enablement route. Stop with Ctrl+C. Export refuses an existing output file.
 
-Imports are limited to 20 MiB and 100,000 rows. Validation failure rolls back the complete import. **Reimport is not idempotent:** duplicate rows are retained and change counts/averages. Keep an import log or use a fresh database for repeated experiments.
+Legacy command-line imports are limited to 20 MiB and 100,000 rows. Validation failure rolls back the complete import. **Reimport is not idempotent:** duplicate rows are retained and change counts/averages. Keep an import log or use a fresh database for repeated experiments.
+
+## Import CSV in the Windows app
+
+1. Select **Import CSV** beside the chart source. Choose the file. The app
+   previews the format, time span, rows, duplicates and new readings locally.
+   No file name is sent to the server and preview does not save readings.
+2. For a FreeTec table, verify that the recording clock used the PC’s local
+   time. If not, specify the correct fixed offset for the file. Ambiguous
+   or nonexistent local times need attention before saving.
+3. Confirm the import. The chart switches to the CSV archive or demo dataset,
+   including older files outside the current USB period. Choose the source
+   above the plot to return to USB. USB offsets and PC USB history deletion
+   never change imported rows.
+
+The Windows file picker accepts up to 128 MiB and 600,000 measurements per file. Split larger archives with the same header on each part. Supported formats:
+
+- Native USB exports, with either standard or German Excel separators.
+  A non-empty estimated time is plotted as the CSV timestamp, otherwise
+  the first observation is used. Neither is asserted to be a sensor clock
+  reading. The source label retains the time basis and address.
+- FreeTec table exports, including UTF-16 with BOM and tab separators.
+- Normalized files below. A missing kind defaults to live. Do not mix live
+  and demo in a single file.
+
+Import validates the complete file before committing. Repeated rows with the
+same UTC time, values, source and kind are skipped, within and across files.
+Different USB addresses remain distinct. A changed file or a changed set
+of missing rows needs a fresh preview. The CLI has separate legacy semantics.
+
+**Export:** select **CSV** for UTF-8, commas and decimal points. **Excel (DE)**
+uses a UTF-8 BOM, semicolons and decimal commas. Both use UTC timestamps.
+USB export includes every reading in the selected time window. CSV archive
+export includes the entire chosen archive. Exporting and reimporting USB data
+creates a separate CSV copy, not a second USB acquisition.
 
 ## Normalized CSV
 
@@ -64,13 +98,13 @@ GET-only read interface at `http://127.0.0.1:8766`:
 | `/api/stats?kind=live` | `{kind,count,temperature_c:{min,max,mean},humidity_pct:{min,max,mean}}` |
 | `/api/export.csv?kind=live` | All selected-kind rows as CSV by default |
 
-`kind` defaults to `live` and accepts only `live` or `demo`. Readings default to 500; explicit limits accept integers 1..10,000. CSV export optionally accepts the same bounded `limit`. Statistics aggregate **all** stored rows of the selected kind, not only the chart window; empty metrics are `null` with count zero. There is no HTTP ingestion or device-control endpoint.
+`kind` defaults to `live` and accepts only `live` or `demo`. Readings default to 500; explicit limits accept integers 1..10,000. CSV export optionally accepts the same bounded `limit`. Statistics aggregate **all** stored rows of the selected kind, not only the chart window; empty metrics are `null` with count zero. No endpoint writes to the device. The installed desktop alone accepts authenticated local CSV uploads at POST `/api/csv/preview` and `/api/csv/import`. Send the same bytes and session token twice; confirmation also requires the preview digest. GET `/api/csv-window?kind=live` plots the full archive or the requested inclusive `start` and `end` in UTC milliseconds. Append `&excel=de` to either CSV download URL for German Excel.
 
 Device label/model knowledge is distinct from verified acquisition. `identity: "unknown"`, `connected: false` and `hardware_verified: false` do not mean Windows failed to enumerate a USB device; they mean this application has no verified active sensor transport.
 
 ## Dashboard behavior
 
-The separate CSV archive panel requests only live readings; the dedicated USB panel uses its own snapshot endpoint. Latest stored temperature/humidity, paired charts of the latest 50 rows, recent 10-row table, all-live min/mean/max and CSV export are available. It refreshes every 15 seconds while visible and expanded, uses a 10-second request timeout, and flags readings older than five minutes. A retained snapshot after a failed refresh is not fresh live data. There is no data generation, import UI, Wi-Fi credentials form or demo mode in the dashboard.
+The separate CSV archive panel requests only live readings; the dedicated USB panel uses its own snapshot endpoint. Latest stored temperature/humidity, paired charts of the latest 50 rows, recent 10-row table, all-live min/mean/max and CSV export are available. It refreshes every 15 seconds while visible and expanded, uses a 10-second request timeout, and flags readings older than five minutes. A retained snapshot after a failed refresh is not fresh live data. The main chart can also show demo or imported readings without combining them with USB records.
 
 ## Troubleshooting
 
@@ -151,7 +185,7 @@ The six periods are **1 h**, **6 h**, **24 h**, **7 days**, **1 month**, **1 yea
 
 **Zoom and export.** As of 1.0.9, scroll up over the chart to zoom around the nearest reading, or down to return one step. Browser zoom gestures remain available. The chart shows its local start and end above the plot, a time at the cursor and a picker for individual readings. The USB details show the theoretical recording duration from empty at the last verified interval. No control writes to the logger.
 
-Select a reading, then press **+** to halve the period around it down to 15 minutes. Each zoom loads a fresh selection, including previously hidden points. **−** steps back; **Reset zoom** returns to the rolling period. Local clock labels use round steps, widening as space requires. **Time details** expands the USB observation history for the selected point. On the local dashboard, **USB-CSV** downloads the entire selected period, not the reduced preview. GET `/api/usb.csv?start=…&end=…` uses the same inclusive Unix millisecond bounds as the chart, up to 367 days. UTC estimates (blank when unavailable), first PC observation, address, raw °C, raw % RH and interval in seconds have separate columns. The file is for analysis, not reimport as exact readings. Recent and page views do not define a period.
+Focus the chart and use the **+** key to halve the period around it down to 15 minutes. Each zoom loads a fresh selection, including previously hidden points. The **−** key steps back; **0** or selecting the active period again resets zoom. Local clock labels use round steps, widening as space requires. **Time details** expands the USB observation history for the selected point. On the local dashboard, **CSV** downloads the entire selected period, not the reduced preview. GET `/api/usb.csv?start=…&end=…` uses the same inclusive Unix millisecond bounds as the chart, up to 367 days. UTC estimates (blank when unavailable), first PC observation, address, raw °C, raw % RH and interval in seconds have separate columns. An import retains the distinction between estimated and first-observed times in the source field. Recent and page views do not define a period.
 
 **Display offsets** add up to ±10 °C and ±20 percentage points in 0.1 steps to the USB chart and statistics only. They are simple shifts, not sensor calibration; results are not clipped to physical limits. Reset to zero to compare with the raw page. Dark mode and offsets are stored in the browser profile, not in the archive or device.
 

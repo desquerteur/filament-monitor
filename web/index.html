@@ -62,13 +62,25 @@
           <button data-range="year" type="button">1 Jahr</button>
         </div>
       </div>
+      <div class="file-tools">
+        <label for="chart-source">Quelle</label>
+        <select id="chart-source">
+          <option value="usb">USB</option>
+          <option value="live">CSV-Archiv</option>
+          <option value="demo">CSV-Demo</option>
+        </select>
+        <button type="button" id="csv-all" hidden>Gesamter Zeitraum</button>
+        <button type="button" id="csv-open" aria-haspopup="dialog" hidden>CSV importieren …</button>
+      </div>
+      <p id="csv-result" role="status"></p>
       <p id="warning" class="hardware-notice" hidden>Nicht alle Messwerte konnten aktualisiert werden. Der Verlauf ist möglicherweise veraltet.</p><div class="chart-tools">
         <div><p id="basis"></p><p id="period"></p></div>
-        <div id="zoom">
-          <button type="button" id="closer" aria-label="Vergrößern">+</button>
-          <button type="button" id="wider" aria-label="Verkleinern">−</button>
-          <button type="button" id="unzoom">Zurücksetzen</button>
-          <a id="usb-export" download="temperatursensor-usb.csv" hidden>USB-CSV ↓</a>
+        <div id="downloads" hidden>
+          <span id="export-scope"></span>
+          <a id="usb-export" download="temperatursensor-usb.csv">CSV ↓</a>
+          <a id="usb-excel" download="temperatursensor-usb-de.csv">Excel (DE) ↓</a>
+          <a id="csv-export" download>CSV ↓</a>
+          <a id="csv-excel" download>Excel (DE) ↓</a>
         </div>
       </div>
       <p id="offset-state" hidden></p>
@@ -78,7 +90,8 @@
           <div class="rh"><span>Luftfeuchtigkeit</span><strong id="paired-rh"></strong></div>
           <div class="stamp"><label for="point" id="time-label">Messwert auswählen</label><select id="point"></select></div>
         </div>
-        <div id="trend" title="Mit dem Mausrad zoomen" tabindex="0" role="group" aria-label="Mit den Pfeiltasten durch die Messwerte blättern."></div>
+        <div id="trend" aria-describedby="zoom-help" tabindex="0" role="group" aria-label="Mit den Pfeiltasten durch die Messwerte blättern."></div>
+        <p id="zoom-help">Zoom: Mausrad oder + / −. Für die volle Ansicht den Zeitraum erneut wählen oder 0 drücken.</p>
         <p id="limit-note" class="hardware-notice" hidden>Die untere Messgrenze liegt bei 10 % relativer Luftfeuchtigkeit. Werte in diesem Bereich sind nur ein Anhaltspunkt.</p>
         <details class="timing"><summary>Zeitdetails</summary>
           <p id="window"></p><p id="last-read"></p>
@@ -152,7 +165,7 @@
     <section class="archive" aria-labelledby="archive-title">
       <div class="archive-heading">
         <h2 id="archive-title">CSV-Archiv mit Zeitangaben</h2>
-        <p>Dieses Archiv und der Export in diesem Abschnitt enthalten keine Messwerte aus dem USB-Gerätespeicher.</p>
+        <p>Nur importierte Messwerte. USB-Verlauf und Demodaten bleiben getrennt.</p>
       </div>
       <section class="instrument archive-instrument" aria-labelledby="recording-title">
         <div class="instrument-header">
@@ -177,7 +190,8 @@
         <div class="instrument-footer"><p id="coverage">Nur importierte Messwerte.</p><p id="source">Quelle: unbekannt</p></div>
       </section>
       <section class="ledger" aria-labelledby="history-title">
-        <div class="section-header"><div><h3 id="history-title">Letzte Messwerte</h3><p>Die letzten zehn Messwerte in der Zeitzone des Browsers.</p></div><a id="export" class="button" href="/api/export.csv?kind=live" download="filament-readings.csv">CSV exportieren</a></div>
+        <div class="section-header"><div><h3 id="history-title">Letzte Messwerte</h3><p>Die letzten zehn Messwerte in der Zeitzone des Browsers.</p></div><div id="archive-downloads"><a id="export" href="/api/export.csv?kind=live" download="filament-readings.csv">CSV ↓</a>
+          <a href="/api/export.csv?kind=live&amp;excel=de" download="filament-readings-de.csv">Excel (DE) ↓</a></div></div>
         <div class="table-scroll" tabindex="0" role="region" aria-label="Letzte Messwerte"><table><caption class="sr-only">Letzte Messwerte, neueste zuerst</caption><thead><tr><th scope="col">Zeitpunkt</th><th scope="col">Temperatur</th><th scope="col">Luftfeuchtigkeit</th><th scope="col">Quelle</th></tr></thead><tbody id="readings"><tr><td colspan="4" class="table-empty">Noch keine Messwerte im separaten CSV-Archiv.</td></tr></tbody></table></div>
       </section>
     </section>
@@ -245,6 +259,36 @@
         </div>
       </section>
     </section>
+    <dialog id="csv-dialog" aria-labelledby="csv-title" aria-describedby="csv-info">
+      <h2 id="csv-title">CSV importieren</h2>
+      <p id="csv-info">USB-Export, FreeTec-Datei oder CSV-Archiv. Bis zu 128 MiB und 600.000 Messwerte. Der USB-Verlauf bleibt unverändert.</p>
+      <div class="file-tools">
+        <input id="csv-file" type="file" accept=".csv,.txt,.tsv" hidden>
+        <button id="csv-choose" type="button" autofocus>Datei wählen …</button>
+        <span id="csv-name"></span>
+      </div>
+      <div id="csv-zone" hidden>
+        <label for="csv-offset">Zeitangaben in der FreeTec-Datei</label>
+        <select id="csv-offset"><option value="">PC-Ortszeit mit Zeitumstellung</option></select>
+      </div>
+      <p id="csv-progress" role="status"></p>
+      <section id="csv-preview" hidden aria-labelledby="preview-title">
+        <h3 id="preview-title">Vorschau</h3>
+        <p id="csv-format"></p>
+        <p id="csv-dates"></p>
+        <dl class="summary">
+          <div><dt>Messwerte</dt><dd id="csv-rows"></dd></div>
+          <div><dt>Duplikate</dt><dd id="csv-duplicates"></dd></div>
+          <div><dt>Neu</dt><dd id="csv-added"></dd></div>
+        </dl>
+        <p id="csv-note"></p>
+      </section>
+      <p id="csv-error" role="alert"></p>
+      <div class="dialog-actions">
+        <button id="csv-cancel" type="button">Abbrechen</button>
+        <button id="csv-confirm" type="button" disabled>Importieren</button>
+      </div>
+    </dialog>
     <dialog id="clear-dialog" aria-labelledby="clear-title" aria-describedby="clear-description">
       <h2 id="clear-title">USB-Verlauf auf diesem PC löschen?</h2>
       <div id="clear-description">

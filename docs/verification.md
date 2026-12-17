@@ -222,3 +222,15 @@ This was not a Fast Startup shutdown or a forced hibernation test.
 - Run **node tests/web_history.cjs --updates** for the click-only controls and
   one-time installed notice. Release checks must additionally use real signed
   builds on Windows.
+
+## CSV and chart checks (1.0.12)
+
+- The HTTP tests previewed and saved synthetic UTF-16 FreeTec, normalized
+  and USB files, checked German and standard round trips, rejected a changed
+  preview and kept USB data separate.
+- A generated year of 525,600 one-minute readings imported from USB CSV.
+  A second preview counted 525,600 duplicates and zero additions. The plot
+  returned 960 points for this constant-value case; statistics used every row.
+- German Excel 16.0 opened Windows exports using the local list and decimal
+  separators. The USB sheet had six columns and the archive had five.
+  Decimal measurements, including a negative temperature, were numeric cells.

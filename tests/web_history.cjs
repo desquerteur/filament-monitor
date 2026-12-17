@@ -1,5 +1,5 @@
 // From the repo root: node tests/web_history.cjs [path-to-archived-sqlite3]
-// Use --updates or --recovery for update and outage checks on the synthetic day archive.
+// Use --csv for real file imports. Use --updates or --recovery for update and outage checks on the synthetic day archive.
 // Set FREETEC_TEST_PYTHON to the installed runtime to verify the packaged UI.
 // Requires Playwright Chromium and Python. An optional archive is copied and
 // used for read-only range checks instead of the synthetic deletion test.
@@ -134,21 +134,36 @@ async function check(browser, url, now, archived) {
     assert.notEqual(await page.textContent('#cursor-time'),first);
     await chart.hover();
     await page.mouse.wheel(0,-100);
-    await page.waitForFunction(()=>!document.querySelector('#wider').disabled);
+    const zoomed = () => page.waitForFunction(()=>document.querySelector('#basis').textContent.startsWith('Zoom'));
+    const reset = () => page.waitForFunction(()=>document.querySelector('#basis').textContent.startsWith('Letzte'));
+    await zoomed();
+    assert.equal(await page.locator('#closer,#wider,#unzoom').count(),0);
     assert.notEqual(await page.textContent('#period'),period);
     await page.waitForTimeout(220);
     await page.mouse.wheel(0,100);
-    await page.waitForFunction(()=>document.querySelector('#wider').disabled);
+    await reset();
     assert.equal(await page.textContent('#period'),period);
     await chart.press('End');
-    await page.click('#closer');
+    await chart.press('+');
     await page.waitForSelector('#refresh:enabled');
     assert.notEqual(await exportUrl(),before);
     assert.equal((await csv()).trim().split('\n').length,33);
     assert.ok((await page.locator('.clock').allTextContents()).every(t=>t.endsWith(':00')));
-    await page.click('#wider');
+    await chart.press('-');
+    await reset();
+    // Fine-grained touchpad deltas are not rounded away.
+    await page.waitForTimeout(220);
+    await page.mouse.wheel(0,-2);
+    await zoomed();
+    await page.click('[data-range="24"]');
+    await reset();
+    await chart.press('+');
+    await zoomed();
+    await chart.press('0');
+    await reset();
     await page.waitForSelector('#refresh:enabled');
     assert.equal(await exportUrl(),before);
+    await chart.press('End'); // Compare offsets at the original sample, not the last wheel position.
     await page.click('#settings-open');
     await page.click('#zero');
     await page.click('#theme');
@@ -309,7 +324,8 @@ async function check(browser, url, now, archived) {
 (async () => {
   const updates = process.argv[2] === '--updates';
   const recovery = process.argv[2] === '--recovery';
-  const archive = updates || recovery ? '--day' : process.argv[2] || '';
+  const csv = process.argv[2] === '--csv';
+  const archive = updates || recovery ? '--day' : csv ? '' : process.argv[2] || '';
   const child = spawn(process.env.FREETEC_TEST_PYTHON || 'python', ['-c', server, archive], {stdio:['pipe','pipe','inherit']});
   const lines = createInterface({input:child.stdout});
   let browser;
@@ -327,7 +343,7 @@ async function check(browser, url, now, archived) {
         assert.equal((await output.next()).value, command === 'stop' ? 'stopped' : value);
       });
     } else {
-      const run = updates ? require('./web_updates.cjs') : check;
+      const run = csv ? require('./web_csv.cjs') : updates ? require('./web_updates.cjs') : check;
       await run(browser, url, now, !!archive);
     }
   } finally {

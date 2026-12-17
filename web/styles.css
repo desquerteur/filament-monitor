@@ -127,8 +127,8 @@ a { color:var(--blue); text-underline-offset:3px; }
 #clear-usb { background:transparent; color:#97323c; border-color:currentColor; }
 #clear-usb:hover { background:#fff; }
 #clear-result { color:var(--usb-ink); font-size:14px; }
-#clear-dialog { width:min(30rem,calc(100% - 32px)); padding:20px; border:1px solid var(--line); border-radius:14px; color:var(--ink); }
-#clear-dialog::backdrop { background:rgb(23 50 77 / 48%); }
+#csv-dialog,#clear-dialog { width:min(30rem,calc(100% - 32px)); padding:20px; border:1px solid var(--line); border-radius:14px; color:var(--ink); }
+#csv-dialog::backdrop,#clear-dialog::backdrop { background:rgb(23 50 77 / 48%); }
 #clear-dialog p:not(:empty) { margin-top:12px; }
 .dialog-actions { justify-content:flex-end; margin-top:20px; }
 #clear-error { color:#97323c; overflow-wrap:anywhere; }
@@ -189,17 +189,36 @@ a { color:var(--blue); text-underline-offset:3px; }
 .dark .dot { stroke:var(--panel); }
 .dark .stats > * { border-color:var(--line); }
 .controls,.inspect { flex-wrap:wrap; gap:10px 20px; }
-.chart-tools,#zoom,#correction { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
+.chart-tools,.file-tools,#downloads,#archive-downloads,#correction { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
 .chart-tools { justify-content:space-between; margin:4px 0; }
-#zoom button,#theme,#correction input {
+.file-tools button,#csv-cancel,#chart-source,#csv-offset,#theme,#correction input {
   font:inherit; font-weight:600; color:var(--ink); background:var(--panel);
   border:1px solid var(--line); border-radius:6px; min-width:44px; min-height:44px; padding:6px 10px;
 }
-#zoom button:hover,#theme:hover,#theme[aria-pressed=true] { background:var(--plot); }
-#zoom button:disabled { cursor:default; opacity:.5; }
-#zoom,#usb-export,.timing,#offsets,#offset-state { font-size:14px; }
-#zoom #closer,#zoom #wider { font-size:19px; }
-#usb-export { padding:10px 4px; font-weight:600; }
+.file-tools button:hover,#csv-cancel:hover,#theme:hover,#theme[aria-pressed=true] { background:var(--plot); }
+.file-tools,#downloads,#archive-downloads,.timing,#offsets,#offset-state { font-size:14px; }
+.file-tools { gap:8px; margin:10px 0; }
+.file-tools label,#export-scope,#zoom-help { font-size:13px; color:var(--muted); }
+#csv-open { color:var(--blue); }
+#downloads a,#archive-downloads a { padding:10px 4px; font-weight:600; white-space:nowrap; }
+#chart-source,#csv-offset { max-width:100%; cursor:pointer; }
+#csv-result,#csv-progress,#csv-added { color:var(--usb-ink); font-weight:600; }
+#csv-dialog { width:min(34rem,calc(100% - 32px)); background:var(--panel); font-size:14px; overflow-wrap:anywhere; }
+#csv-dialog p:not(:empty),#csv-dialog .file-tools,#csv-dialog .summary { margin-top:12px; }
+#csv-name { flex:1 1 10rem; }
+#csv-zone label { display:block; margin-bottom:4px; }
+#csv-preview { margin-top:16px; background:var(--plot); padding:16px; border-radius:8px; }
+#csv-preview h3 { font-size:16px; }
+#csv-preview #csv-format { margin:2px 0; font-weight:600; }
+#csv-preview dd { font-size:21px; font-weight:650; }
+#csv-info,#csv-note { color:var(--muted); }
+#csv-error { color:var(--warning-ink); font-weight:600; }
+#csv-confirm { background:var(--blue); color:var(--panel); border-color:transparent; }
+#csv-confirm:enabled:hover { background:var(--ink); }
+@media(max-width:480px) {
+  #csv-dialog .summary { display:block; }
+  #csv-dialog .summary div { display:flex; align-items:center; justify-content:space-between; }
+}
 #time-label,#offset-state { color:var(--usb-ink); font-weight:600; }
 .stamp { min-width:0; max-width:100%; }
 #point { font-size:17px; font-variant-numeric:tabular-nums; }
@@ -215,7 +234,7 @@ a { color:var(--blue); text-underline-offset:3px; }
   #correction label { width:100%; }
 }
 
-/* The gear switches views. Only destructive confirmation uses a dialog. */
+/* The gear switches views. Dialogs are reserved for import and destructive confirmation. */
 #settings-open {
   position:relative; width:46px; height:46px; flex:none; padding:0;
   background:var(--panel); color:var(--ink); border-color:var(--line);

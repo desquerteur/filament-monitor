@@ -100,6 +100,14 @@ module.exports = async function checkUpdates(browser, url, now) {
   await page.reload();
   await page.waitForSelector('#refresh:enabled');
   assert.equal(await page.isVisible('#installed'), false);
+  if (process.env.FREETEC_TEST_SHOTS) {
+    await page.setViewportSize({width:1160,height:940});
+    await page.waitForSelector('#trend svg');
+    await shot('dashboard');
+    await page.setViewportSize({width:390,height:1280});
+    await page.waitForFunction(() => document.querySelector('#trend svg').clientWidth === document.querySelector('#trend').clientWidth);
+    await shot('mobile');
+  }
   updates.install_failed = true;
   await page.goto(url + '/?test#de');
   await page.waitForSelector('#update-now');

@@ -1,7 +1,7 @@
 # Temperatursensor visual system
 
 ## Intent
-A local workshop instrument for inspecting stored filament-box measurements. Put saved USB captures first, with scope, read time, and unknown sample age foremost. Timestamped CSV readings remain a separate archive with their own charts and export. Neither surface claims an active sensor or generates readings.
+A local workshop instrument for inspecting stored filament-box measurements. Put saved USB captures first, with scope, read time, and unknown sample age foremost. Imported CSV readings use a separate archive. A source selector shows one dataset at a time in the main chart. Neither surface claims an active sensor or generates readings.
 
 One instrument surface per dataset. Use borders and spacing to separate sections, not a grid of ornamental cards. No gradients, illustrations, remote images or animations.
 
@@ -39,7 +39,7 @@ Maximum content width 1120px, centered. Spacing: 4, 8, 12, 16, 20, 24 and 32px. 
 - Host USB read time is not measurement time. Individual recorded times and age stay unknown. USB page statistics and sample details cover only the selected storage page; numeric address order is not a timeline. Unchanged captures are not described as new measurements.
 - The observation fetch has its own empty, failure, and stale-data notices. Baseline records, changing selected pages and capture gaps can leave omissions; the timeline does not claim complete device history.
 - The FreeTec NC7004-675 was tested through the read-only USB path; a local API response is not a hardware connection. Firmware and Wi-Fi remain unverified.
-- CSV requests and export use `kind=live`. Archive charts show up to 50 returned samples; the recent table shows up to 10. Archive statistics describe the entire live dataset. USB records are excluded.
+- The secondary CSV detail section uses `kind=live`. Archive charts show up to 50 returned samples; the recent table shows up to 10. Archive statistics describe the entire non-demo dataset. USB history and demo records are excluded.
 - Visible 3px keyboard focus, native buttons and disclosure, semantic table headers, polite status announcements and no motion. No external fonts or network assets. No material-specific humidity targets or inferred safety claims.
 
 ## Bilingual dashboard and axes
@@ -52,12 +52,12 @@ Maximum content width 1120px, centered. Spacing: 4, 8, 12, 16, 20, 24 and 32px. 
 
 ## Settings and click-only updates (1.0.11)
 
-- The upper-right 46 px gear opens a full Settings view in place of the chart. Back to chart and Escape restore the dashboard and focus the gear. Keep only destructive confirmation modal.
+- The upper-right 46 px gear opens a full Settings view in place of the chart. Back to chart and Escape restore the dashboard and focus the gear. Use modal dialogs only for destructive confirmation and file import.
 - Use one 14 px radius instrument panel with a 24 px title on the plot wash. Divide sections by 1 px rules. Give 18 px section headings 24% of the row and 14 px controls the remaining width, with 20 px gaps and 20 × 24 px padding. Stack sections below 901 px, then stack update actions below 601 px. Keep deletion in a separate paper row.
 - A 9 px blue dot and a USB-wash notice above the chart identify a new version. Use 12 × 20 px notice padding, a 4 px left rule, a 16 px semibold status, a restart explanation and a blue action with panel-colored type. Show failures in warning ink on panel. Announce progress politely. The installed notice has a dismiss button.
 - Use a native checkbox with switch semantics, a 40 × 24 px muted or blue track, a 16 px panel-colored thumb and a 44 px label target; restore the native control in forced colors. Keep update controls out of standalone and bridge views.
 
-- When the local server stops responding, place a single alert between the header and both views. Reuse the failure notice (panel, warning ink, 4 px rule, 12 × 20 px padding, 6 px corners), with a blue 44 px reconnect action that stacks below 601 px. Dim unavailable range, zoom and export controls to 60% opacity. Keep the last chart inspectable; do not use a blocking overlay or imply a USB fault. Keep settings drafts and keyboard focus intact on background retries.
+- When the local server stops responding, place a single alert between the header and both views. Reuse the failure notice (panel, warning ink, 4 px rule, 12 × 20 px padding, 6 px corners), with a blue 44 px reconnect action that stacks below 601 px. Dim unavailable range, source and export controls to 60% opacity. Keep the last chart inspectable; do not use a blocking overlay or imply a USB fault. Keep settings drafts and keyboard focus intact on background retries.
 
 ## Windows launcher feedback
 
@@ -70,3 +70,10 @@ Use the existing Segoe UI stack, 44 px controls, 6 px control corners and 6–20
 
 ## Dashboard 1.0.9
 The 14 px interval label belongs above the chart. The moving cursor time uses 14 px semibold ink within a 42 px top gutter and stays inside the plot. Preserve the upper-right picker and keyboard equivalents.
+
+## CSV import and chart navigation (1.0.12)
+
+- Place the source selector and desktop-only Import CSV action below the heading in an 8 px wrapping row. Use 14 px controls, 44 px minimum height, 6 px corners, a 1 px line border and panel background. Use the existing blue ink for file actions. Label the download scope beside the two underlined links: CSV and Excel (DE). USB exports cover the selected time window; CSV exports cover the entire selected archive, even when zoomed.
+- Keep USB, imported CSV and imported demo readings separate. In CSV mode replace USB ranges with Full period, identify the archive in the heading above the dates, show CSV timestamps in local time with UTC in Time details, and hide USB-only offsets, estimates, addresses, read times and range warnings. After confirmation show the selected archive with an inline, polite result in semibold status ink.
+- Show a 13 px muted hint below time plots. No zoom buttons. Wheel and vertical touchpad gestures zoom around the inspected sample. Preserve horizontal gestures, browser zoom and scrolling at the limits. On a focused time plot, use + and − to zoom and 0 to reset. Reselecting the active period restores its full extent.
+- Use a native file import dialog, 34 rem maximum width, 16 px viewport gutters, 20 px padding, 14 px radius and the same backdrop as deletion. Focus Choose file first. Wrap filenames, explain the limits and show the offset selector only for FreeTec data. Preview period, destination, readings, duplicates and new count before saving. Use a plot-wash inset with 16 px padding and 8 px corners, a 16 px heading and 21 px tabular counts; stack counts at 480 px and actions at 420 px. Pair blue confirmation with panel-colored type and a neutral Cancel action. Announce progress politely; use warning ink for errors. Never offer to cancel a commit already in flight.

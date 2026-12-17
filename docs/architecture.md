@@ -20,7 +20,7 @@ The backend uses Python's standard library and SQLite; the frontend uses browser
 
 ## Measurement semantics
 
-Each reading has UTC time, Celsius temperature, relative humidity percentage, source and an explicit live/demo classification. Validation belongs at the ingestion boundary. CSV import is transactional; incorrect rows do not leave a partially imported dataset. Duplicate imports are retained intentionally in the current implementation; callers must avoid accidental reimports.
+Each reading has UTC time, Celsius temperature, relative humidity percentage, source and an explicit live/demo classification. Validation belongs at the ingestion boundary. CSV import is transactional; incorrect rows do not leave a partially imported dataset. The legacy CLI retains duplicates. The local desktop stages records in a temporary SQLite table, removes exact matches and binds preview to confirmation. Neither path modifies USB history.
 
 Statistics operate over the entire selected dataset. Charts and recent tables intentionally show smaller latest-reading windows. Means are arithmetic sample means, not time-weighted averages. Different sampling rates or duplicate rows therefore affect the result. Stored readings are historical records, not evidence that a sensor is currently online.
 

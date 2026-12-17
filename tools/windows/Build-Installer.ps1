@@ -40,7 +40,7 @@ try {
     & $compilerPath /nologo /target:winexe /platform:x64 /optimize+ "/win32icon:$root\web\thermometer-red.ico" "/out:$stage\Temperatursensor.exe" "$PSScriptRoot\Launcher.cs"
     if ($LASTEXITCODE -ne 0) { throw 'Window launcher compilation failed.' }
     Set-Content -Encoding ascii "$stage\VERSION" $version
-    $modules = '__init__','__main__','desktop','diagnostics','device_capture','freetec','history','lan_bridge','server','storage','usb_probe','updates'
+    $modules = '__init__','__main__','csv_import','desktop','diagnostics','device_capture','freetec','history','lan_bridge','server','storage','usb_probe','updates'
     foreach ($module in $modules) {
         Copy-Item "$root\filament_monitor\$module.py" "$stage\filament_monitor"
     }

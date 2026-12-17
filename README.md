@@ -7,9 +7,9 @@ Track temperature and humidity in your filament box with a **FreeTec NC7004-675*
 
 Windows 10 or 11 (x64) with Chrome or Edge. Python is bundled. Choose the file ending in **-x64-Setup.exe**, not the source archive. The installer has no Windows Authenticode signature. [Verify its SHA-256](docs/installer.md#install-or-update) before running it.
 
-![Temperatursensor desktop dashboard showing temperature and humidity trends with synthetic sample data](docs/dashboard-109.png)
+![Temperatursensor desktop dashboard showing temperature and humidity trends with synthetic sample data](docs/dashboard-112.png)
 
-*Version 1.0.9 with sample data.*
+*Version 1.0.12 with sample data.*
 
 ## First reading
 
@@ -17,7 +17,7 @@ Windows 10 or 11 (x64) with Chrome or Edge. Python is bundled. Choose the file e
 2. The dashboard opens on the last 24 hours. Choose a period from one hour to one year, then zoom in to inspect a change. Longer histories build up through regular USB imports.
 3. Export the selected period as CSV to keep every reading, not just the points drawn on screen. Display offsets affect only the USB chart and its statistics. The CSV, original readings and logger stay unchanged.
 
-Select the **gear** at the top right to open the **Settings** tab for language, appearance, display offsets, updates and history controls. Select **Back to chart** to return. Scroll over the chart to zoom around a reading, or use **+** and **−**. If the logger is missing, the app keeps your history visible. Reconnect it or select **Retry** to request a fresh read.
+Select the **gear** at the top right to open the **Settings** tab for language, appearance, display offsets, updates and history controls. Select **Back to chart** to return. Scroll over the chart to zoom around a reading, or use the **+** and **−** keys. Select the same period again to reset. If the logger is missing, the app keeps your history visible. Reconnect it or select **Retry** to request a fresh read.
 
 > **How to read the times:** **Est. / Geschätzt** marks a sample time estimated from consecutive records and the logging interval. **PC** marks when the PC first saw the record. Neither is an exact sensor timestamp. [How offline readings are reconstructed](docs/usage.md#interactive-usb-observation-graphs)
 
@@ -27,7 +27,9 @@ Setup installs for your account without adding a service or a startup entry. The
 
 **Local server unavailable?** The dashboard keeps the last chart and retries automatically. If it stays offline, open the Temperatursensor shortcut again. [Recovery and local diagnostics](docs/diagnostics.md)
 
-**App updates (1.0.11):** In **Settings**, select **Check & install** to check for a newer stable version and install it in one step. If a notice already shows a new version, select **Update now**. The app verifies the download, waits for USB work to finish and reopens after installation. Optional notifications check GitHub for release information only. Closing the window alone never starts an update. [Updating from an older version or turning off notices](docs/installer.md#app-updates)
+**CSV files:** Use **Import CSV** in the Windows app to preview a USB export, an original FreeTec table or a normalized archive. Confirm once to see the imported series on the chart. Switch back to **USB** without changing the logger. Use **Excel (DE)** for German Excel or **CSV** for the standard format. [Formats and duplicate handling](docs/usage.md#import-csv-in-the-windows-app)
+
+**App updates (since 1.0.11):** In **Settings**, select **Check & install** to check for a newer stable version and install it in one step. If a notice already shows a new version, select **Update now**. The app verifies the download, waits for USB work to finish and reopens after installation. Optional notifications check GitHub for release information only. Closing the window alone never starts an update. [Updating from an older version or turning off notices](docs/installer.md#app-updates)
 
 **Window startup:** The installed launcher checks that the window actually appears or reports why it could not be shown. See [startup troubleshooting](docs/installer.md#starting-the-app).
 
@@ -102,14 +104,17 @@ Supply the actual recording timezone, not a guess. See [usage](docs/usage.md).
 A real **Galaxy S20 FE** displayed actual statistics through a temporary USB-to-PC-loopback mapping. This is a **PC bridge**, not Wi-Fi in the sensor. Wireless access has not been configured or verified. The phone's own loopback address does not reach this PC without a bridge.
 
 <details>
-<summary>Desktop and mobile verification captures (9 December 2026, empty databases)</summary>
+<summary>CSV preview and narrow-screen layout (1.0.12, sample data)</summary>
 
 <p>
-  <img src="docs/assets/dashboard-desktop.png" alt="Desktop dashboard without saved data" width="72%">
-  <img src="docs/assets/dashboard-mobile.png" alt="Mobile dashboard separating USB captures and CSV archive" width="24%">
+  <img src="docs/csv-preview-112.png" alt="Previewing a FreeTec table with a duplicate reading" width="72%">
+  <img src="docs/mobile-112.png" alt="Temperature and humidity chart on a narrow screen" width="24%">
 </p>
 
-These are historical verification evidence, not a live mirror. The actual UI is served directly from source; there is no separately copied frontend build.
+These are versioned test captures, not live readings. To reproduce them,
+set <code>FREETEC_TEST_SHOTS</code> to a scratch directory and run
+<code>node tests/web_history.cjs --updates</code> and
+<code>node tests/web_history.cjs --csv</code> with Playwright installed.
 
 </details>
 

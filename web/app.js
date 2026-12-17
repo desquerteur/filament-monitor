@@ -200,11 +200,14 @@
       if (status.textContent !== message) status.textContent = message;
     }
   }
+  // The read-only TLS bridge does not expose the archive window endpoint.
+  if (location.protocol !== 'http:') $('chart-source').parentElement.hidden = true;
+  const imported = key => key === 'live' || key === 'demo';
   let range = '24', points = [], cursor = -1, bounds;
   try {
     const saved = sessionStorage.getItem('switch-range');
     sessionStorage.removeItem('switch-range');
-    if ([...document.querySelectorAll('[data-range]')].some(b => b.dataset.range === saved)) range = saved;
+    if (imported(saved) || [...document.querySelectorAll('[data-range]')].some(b => b.dataset.range === saved)) range = saved;
   } catch { /* Storage is optional. */ }
   let periodData = null;
   function periodStart(key, now) {
@@ -223,7 +226,7 @@
   let mark = () => {};
   const timeOf = r => Date.parse(r.estimated_at ?? r.first_observed_at);
   const localTime = r => date(timeOf(r));
-  const pointLabel = r => (r.estimated_at ? tr('Geschätzt ', 'Est. ') : 'PC ') + localTime(r);
+  const pointLabel = r => (imported(range) ? 'CSV ' : r.estimated_at ? tr('Geschätzt ', 'Est. ') : 'PC ') + localTime(r);
 
   const zooms = [];
   let nextWheel = 0;
@@ -243,7 +246,7 @@
     if (!number(t) || !number(h) || Math.abs(t)>10 || Math.abs(h)>20) return;
     deltaT = $('dt').value = t;
     deltaH = $('dh').value = h;
-    $('offset-state').hidden = !t && !h;
+    $('offset-state').hidden = imported(range) || (!t && !h);
     $('offset-state').textContent = tr('Anzeigekorrektur: ', 'Display offsets: ') +
       format(t) + ' °C · ' + format(h) + tr(' Prozentpunkte · CSV unverändert', ' percentage points · CSV unchanged');
     drawChart();
@@ -291,16 +294,16 @@
       renderChart();
     }
   }
-  $('closer').onclick = () => zoom(1);
-  $('wider').onclick = () => zoom(-1);
-  $('unzoom').onclick = () => zoom(0);
+  function canZoom(inward) {
+    return !offline && bounds && (inward ? points.length && bounds[1]-bounds[0] > 900000 : zooms.length);
+  }
 
   function clockTicks(start, end, capacity) {
     const span = end-start;
     if (span < 300000) return [];
     const need = Math.max(span / capacity / 60000, span > 86400000 ? 1440 : 0);
     const step = [5,10,15,30,60,120,180,240,360,480,720,1440,2880,4320,10080,20160,43200,86400,129600,259200]
-      .find(n => n >= need) || 525600;
+      .find(n => n >= need) || 525600 * Math.ceil(need/525600);
     const tick = new Date(start);
     tick.setHours(0,0,0,0);
     if (step >= 43200) tick.setDate(1);
@@ -322,12 +325,12 @@
     cursor = Math.max(0, Math.min(points.length - 1, index));
     const r = points[cursor];
     $('point').selectedIndex = cursor;
-    $('time-label').textContent = range === 'page' ? tr('Speicheradresse','Memory address') :
+    $('time-label').textContent = imported(range) ? tr('CSV-Zeit · Ortszeit','CSV timestamp · Local') : range === 'page' ? tr('Speicheradresse','Memory address') :
       r.estimated_at ? tr('Geschätzte Messzeit · Ortszeit','Estimated sample time · Local') :
       tr('Erstmals am PC · keine Messzeit','First seen by PC · not sample time');
-    $('paired-temp').textContent = format(r.temperature_c + deltaT) + ' °C';
-    $('paired-rh').textContent = (deltaH ? format(r.humidity_rh + deltaH) : r.humidity_rh) + tr(' % r. F.', ' % RH');
-    $('window').textContent = range === 'page' ? tr('Messzeitpunkt unbekannt.', 'Sample time unknown.') :
+    $('paired-temp').textContent = format(r.temperature_c + (imported(range) ? 0 : deltaT)) + ' °C';
+    $('paired-rh').textContent = (imported(range) ? format(r.humidity_rh) : deltaH ? format(r.humidity_rh + deltaH) : r.humidity_rh) + tr(' % r. F.', ' % RH');
+    $('window').textContent = imported(range) ? 'CSV · ' + new Date(timeOf(r)).toISOString() : range === 'page' ? tr('Messzeitpunkt unbekannt.', 'Sample time unknown.') :
       (r.estimated_at
         ? tr('Geschätzt: ', 'Estimated: ') + localTime(r) + tr(' · Messintervall: ', ' · Logger interval: ') + r.interval_seconds / 60 + ' min · '
         : tr('Keine Zeitschätzung · ', 'No time estimate · ')) +
@@ -368,7 +371,7 @@
     }
     const guide = add('line', {y1:top, y2:bottom, class:'guide'});
     const traces = ['temperature_c','humidity_rh'].map((field, j) => {
-      const offset = j ? deltaH : deltaT;
+      const offset = imported(range) ? 0 : j ? deltaH : deltaT;
       const values = points.map(p => p[field] + offset);
       const low = Math.min(...values), high = Math.max(...values);
       const key = j ? 'h' : 't', cls = j ? 'rh' : 'temp';
@@ -398,7 +401,7 @@
         const d = new Date(axis[i]);
         const clock = d.toLocaleTimeString(locale, {hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
         const day = end-start >= 86400000 ? d.toLocaleDateString(locale,{day:'numeric',month:'short'}) + ' · ' : '';
-        cursorTime.textContent = (points[i].estimated_at ? tr('Ca. ','Est. ') : 'PC ') + day + clock;
+        cursorTime.textContent = (imported(range) ? 'CSV ' : points[i].estimated_at ? tr('Ca. ','Est. ') : 'PC ') + day + clock;
         const pad = Math.min(width/2, cursorTime.getComputedTextLength()/2 + 4);
         cursorTime.setAttribute('x', Math.max(pad, Math.min(width-pad, xs[i])));
       }
@@ -426,7 +429,7 @@
       if (!bounds || !event.deltaY || event.ctrlKey || event.metaKey || event.shiftKey ||
           Math.abs(event.deltaX) > Math.abs(event.deltaY)) return;
       const inward = event.deltaY < 0;
-      if ((inward ? $('closer') : $('wider')).disabled) return;
+      if (!canZoom(inward)) return;
       event.preventDefault();
       if (busy || performance.now() < nextWheel) return;
       nextWheel = performance.now() + 180;
@@ -445,7 +448,17 @@
     for (const b of document.querySelectorAll('[data-range]')) {
       b.setAttribute('aria-pressed', String(b.dataset.range === range));
     }
-    points = byPage ? page?.records || [] : periodData?.points ?? observations;
+    const csv = imported(range);
+    $('chart-source').value = csv ? range : 'usb';
+    $('archive-views').hidden = $('ranges').hidden = csv;
+    $('csv-all').hidden = !csv;
+    $('csv-all').setAttribute('aria-pressed', String(csv && !zooms.length));
+    $('offset-state').hidden = csv || (!deltaT && !deltaH);
+    $('last-read').hidden = csv;
+    $('catchup-link').hidden = $('catchup').hidden = csv || !page?.catchup_records?.length;
+    $('zoom-help').hidden = !bounds || (!zooms.length && bounds[1]-bounds[0] <= 900000);
+    $('csv').hidden = range === 'demo';
+    points = byPage ? page?.records || [] : periodData?.points ?? (csv ? [] : observations);
     $('chart-body').hidden = !points.length;
     let basis, summary;
     if (byPage) {
@@ -457,35 +470,47 @@
     } else {
       const names = {'1':tr('Letzte Stunde','Last hour'), '6':tr('Letzte 6 Stunden','Last 6 hours'),
         '24':tr('Letzte 24 Stunden','Last 24 hours'), week:tr('Letzte 7 Tage','Last 7 days'),
-        month:tr('Letzter Monat','Last month'), year:tr('Letztes Jahr','Last year'), '0':tr('Verlauf','Recent')};
+        month:tr('Letzter Monat','Last month'), year:tr('Letztes Jahr','Last year'), '0':tr('Verlauf','Recent'),
+        live:tr('Importiertes CSV-Archiv','Imported CSV archive'), demo:tr('Importierte CSV-Demo','Imported CSV demo')};
       const count = periodData?.count ?? points.length;
       const estimates = periodData?.estimates ?? points.filter(r => r.estimated_at).length;
       basis = names[range] + tr(' · Ortszeit',' · Local time');
-      if (zooms.length) basis = 'Zoom · ' + Math.round((bounds[1]-bounds[0])/60000).toLocaleString(locale) + ' min';
+      if (zooms.length) basis = (csv ? names[range] + ' · ' : '') + 'Zoom · ' + Math.round((bounds[1]-bounds[0])/60000).toLocaleString(locale) + ' min';
       if (points.length) {
         summary = tr('Messwerte: ', 'Readings: ') + count.toLocaleString(locale);
         if (estimates) summary += tr(' · Zeit geschätzt: ', ' · Estimated times: ') + estimates.toLocaleString(locale);
         if (count > points.length) summary += tr(' · Diagramm zeigt Stützpunkte und Extremwerte', ' · Chart shows selected points and extrema');
         if (periodData?.gaps) summary += tr(' · Lücken: ', ' · Gaps: ') + periodData.gaps.toLocaleString(locale);
       } else {
-        summary = tr('Keine neuen Werte im gewählten Zeitraum. Siehe Verlauf oder USB-Seite.',
+        summary = csv ? tr('Keine importierten Messwerte in dieser Auswahl.', 'No imported readings in this selection.') :
+          tr('Keine neuen Werte im gewählten Zeitraum. Siehe Verlauf oder USB-Seite.',
           'No additions in this period. See Recent or USB page.');
       }
       if (!bounds && count === observationLimit) summary += tr(' · Letzte 2.000 Werte', ' · Latest 2,000 readings');
     }
-    $('limit-note').hidden = !points.some(r => r.humidity_rh <= 11);
+    $('limit-note').hidden = csv || !points.some(r => r.humidity_rh <= 11);
     $('basis').textContent = basis;
     const interval = bounds || (!byPage && points.length ? [timeOf(points[0]), timeOf(points.at(-1))] : null);
-    $('period').textContent = interval ? interval.map(t => new Date(t).toLocaleString(locale, {
+    $('period').textContent = interval && (!csv || points.length) ? interval.map(t => new Date(t).toLocaleString(locale, {
       day:'numeric', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit', hourCycle:'h23'
     })).join(' – ') : '';
-    $('zoom').hidden = !bounds || (!points.length && !zooms.length);
-    $('closer').disabled = !bounds || !points.length || bounds[1]-bounds[0] <= 900000;
-    $('wider').disabled = $('unzoom').disabled = !zooms.length;
-    const link = $('usb-export');
-    link.hidden = !bounds || !points.length || location.protocol !== 'http:';
-    if (!link.hidden) link.href = '/api/usb.csv?start=' + bounds[0] + '&end=' + bounds[1];
-    else link.removeAttribute('href');
+    $('downloads').hidden = !bounds || !points.length || location.protocol !== 'http:';
+    $('export-scope').textContent = csv ? tr('Gesamtes Archiv:', 'Entire archive:') : tr('USB-Auswahl:', 'USB selection:');
+    for (const source of ['usb','csv']) {
+      const plain = $(source+'-export'), excel = $(source+'-excel');
+      plain.hidden = excel.hidden = $('downloads').hidden || (source === 'csv') !== csv;
+      if (plain.hidden) {
+        plain.removeAttribute('href');
+        excel.removeAttribute('href');
+      } else {
+        plain.href = csv ? '/api/export.csv?kind=' + range : '/api/usb.csv?start=' + bounds[0] + '&end=' + bounds[1];
+        excel.href = plain.getAttribute('href') + '&excel=de';
+        if (csv) {
+          plain.download = 'temperatursensor-' + range + '.csv';
+          excel.download = 'temperatursensor-' + range + '-de.csv';
+        }
+      }
+    }
     const status = $('usb-observation-status');
     if (status.textContent !== summary) status.textContent = summary;
     if (!points.length) {
@@ -503,7 +528,7 @@
     const labels = points.map((r,i) => {
       if (byPage) return tr('Adresse ', 'Address ') + r.address;
       const duplicate = [points[i-1], points[i+1]].some(p => p && timeOf(p) === timeOf(r));
-      return pointLabel(r) + (duplicate ? ' · #' + r.address : '');
+      return pointLabel(r) + (duplicate ? csv ? ' · ' + (i+1) : ' · #' + r.address : '');
     });
     const select = $('point');
     if (select.length !== labels.length || labels.some((label, i) => select.options[i].textContent !== label)) {
@@ -517,8 +542,22 @@
     if (next === range) return zoom(0);
     await refresh(next);
   };
+  $('chart-source').onchange = e => {
+    const next = e.target.value;
+    e.target.value = imported(range) ? range : 'usb';
+    $('csv-result').textContent = '';
+    refresh(next === 'usb' ? '24' : next);
+  };
+  $('csv-all').onclick = () => { if (zooms.length) zoom(0); };
   $('point').onchange = e => selectRecord(e.target.selectedIndex);
   $('trend').onkeydown = e => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (['+','=','-','0'].includes(e.key)) {
+      if (!canZoom(e.key === '+' || e.key === '=')) return;
+      e.preventDefault();
+      zoom(e.key === '0' ? 0 : e.key === '-' ? -1 : 1);
+      return;
+    }
     if (['ArrowLeft','ArrowRight','Home','End'].includes(e.key)) {
       e.preventDefault();
       selectRecord(e.key === 'Home' ? 0 : e.key === 'End' ? points.length-1 : cursor+(e.key === 'ArrowRight' ? 1 : -1));
@@ -533,9 +572,17 @@
       }
       if (requested !== '0') {
         const now = Date.now();
-        const [start,end] = requested === range && zooms.length ? zooms.at(-1) : [periodStart(requested, now), now];
-        const data = await get(`/api/usb-window?start=${start}&end=${end}`, signal);
-        if (data.start !== start || data.end !== end || !Array.isArray(data.points) ||
+        const csv = imported(requested);
+        const extent = requested === range && zooms.length ? zooms.at(-1) : csv ? null : [periodStart(requested, now), now];
+        const params = new URLSearchParams(csv ? {kind:requested} : {});
+        if (extent) {
+          params.set('start', extent[0]);
+          params.set('end', extent[1]);
+        }
+        const data = await get((csv ? '/api/csv-window?' : '/api/usb-window?') + params, signal);
+        const {start,end} = data;
+        if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start >= end ||
+            (extent && (start !== extent[0] || end !== extent[1])) || !Array.isArray(data.points) ||
             data.points.length > 2880 || !Number.isSafeInteger(data.count) ||
             data.count < data.points.length || (data.count > 0) !== !!data.points.length ||
             !Number.isSafeInteger(data.estimates) || data.estimates < 0 || data.estimates > data.count ||
@@ -575,6 +622,153 @@
       return false;
     }
   }
+  // Keep the bytes immutable between preview and confirmation.
+  const csvDialog = $('csv-dialog');
+  let csvBytes, preview, csvRequest, committing = false;
+  const csvErrors = {
+    format: tr('Unbekanntes Format. Bitte eine unveränderte Exportdatei wählen.', 'Unknown format. Choose an unmodified export file.'),
+    row: tr('Spalten oder Messwerte sind ungültig.', 'Invalid columns or readings.'),
+    time: tr('Zeitangabe ungültig. Datum und Format prüfen.', 'Invalid timestamp. Check the date and format.'),
+    vendor_time: tr('Ortszeit ungültig oder mehrdeutig. Datum prüfen oder einen festen UTC-Versatz für die ganze Datei wählen.',
+      'Invalid or ambiguous local time. Check the date or choose a fixed UTC offset for the whole file.'),
+    size: tr('Maximal 128 MiB und 600.000 Messwerte pro Datei.', 'Limit: 128 MiB and 600,000 readings per file.'),
+    empty: tr('Die Datei enthält keine Messwerte.', 'This file contains no readings.'),
+    mixed: tr('Messwerte und Demodaten bitte getrennt importieren.', 'Import real and demo readings in separate files.'),
+    preview: tr('Vorschau nicht mehr gültig. Bitte die Datei erneut wählen.', 'Preview expired. Choose the file again.'),
+    busy: tr('Archiv belegt. Bitte die Datei gleich noch einmal wählen.', 'Archive busy. Choose the file again in a moment.')
+  };
+  for (let minutes = -720; minutes <= 840; minutes += 15) {
+    const mm = n => String(n).padStart(2,'0');
+    const offset = (minutes < 0 ? '-' : '+') + mm(Math.floor(Math.abs(minutes)/60)) + ':' + mm(Math.abs(minutes)%60);
+    $('csv-offset').add(new Option('UTC' + offset + tr(' · fest',' · fixed'), offset));
+  }
+  function csvReady() {
+    $('csv-choose').disabled = $('csv-offset').disabled = !!csvRequest;
+    $('csv-cancel').disabled = committing;
+    $('csv-confirm').disabled = !preview || !!csvRequest;
+    $('csv-confirm').textContent = preview?.added === 0 ? tr('Archiv anzeigen','View archive') : tr('Importieren','Import');
+  }
+  $('csv-open').onclick = () => {
+    if (!clearToken || offline || busy) return;
+    for (const id of ['csv-error','csv-name','csv-progress','csv-result']) $(id).textContent = '';
+    $('csv-zone').hidden = $('csv-preview').hidden = true;
+    csvReady();
+    csvDialog.showModal();
+  };
+  $('csv-choose').onclick = () => $('csv-file').click();
+  $('csv-file').onchange = () => {
+    const file = $('csv-file').files[0];
+    if (!file) return;
+    $('csv-file').value = $('csv-offset').value = '';
+    $('csv-zone').hidden = true;
+    $('csv-name').textContent = file.name;
+    csvBytes = null;
+    requestCsv(false, file);
+  };
+  $('csv-offset').onchange = () => requestCsv(false);
+  $('csv-cancel').onclick = () => csvDialog.close();
+  csvDialog.oncancel = event => { if (committing) event.preventDefault(); };
+  csvDialog.onclose = () => {
+    csvRequest?.abort();
+    csvRequest = preview = csvBytes = null;
+    $('csv-name').textContent = '';
+  };
+  async function showImport({added, duplicates, kind}) {
+    csvDialog.close();
+    $('csv-result').textContent = tr('Neu importiert: ','Imported: ') + added.toLocaleString(locale) +
+      tr(' · Duplikate übersprungen: ',' · Duplicates skipped: ') + duplicates.toLocaleString(locale);
+    zooms.length = 0;
+    await refresh(kind);
+    if (range !== kind || !$('warning').hidden) {
+      $('csv-result').textContent += tr(' · Archivansicht nicht geladen. Bitte erneut auswählen.',
+        ' · Archive view unavailable. Select it again.');
+    } else if (document.activeElement === document.body && points.length) {
+      $('trend').focus({preventScroll:true});
+    }
+  }
+  $('csv-confirm').onclick = () => {
+    if (preview && !csvRequest) {
+      if (preview.added) requestCsv(true);
+      else showImport(preview);
+    }
+  };
+  async function requestCsv(commit, file) {
+    if (!csvDialog.open || csvRequest || !clearToken) return;
+    const controller = csvRequest = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 240000);
+    committing = commit;
+    statusRequest++; // Discard any heartbeat started before the upload.
+    const headers = {'Content-Type':'application/octet-stream','X-FreeTec-Token':clearToken};
+    if (commit) headers['X-CSV-Preview'] = preview.digest;
+    if ($('csv-offset').value) headers['X-CSV-Offset'] = $('csv-offset').value;
+    preview = null;
+    $('csv-preview').hidden = !commit;
+    $('csv-error').textContent = '';
+    $('csv-progress').classList.remove('sr-only');
+    $('csv-progress').textContent = commit ? tr('Import läuft …','Importing…') : tr('Datei wird geprüft …','Checking file…');
+    csvReady();
+    let saved;
+    try {
+      if (file) {
+        if (!file.size || file.size > 128*1024*1024) {
+          $('csv-error').textContent = file.size ? csvErrors.size : csvErrors.empty;
+          return;
+        }
+        const bytes = await file.arrayBuffer();
+        if (csvRequest !== controller || !csvDialog.open) return;
+        csvBytes = bytes;
+      }
+      const response = await fetch(commit ? '/api/csv/import' : '/api/csv/preview', {
+        method:'POST', redirect:'error', signal:controller.signal, headers, body:csvBytes
+      });
+      const result = await response.json();
+      if (csvRequest !== controller || !csvDialog.open) return;
+      if (!response.ok) {
+        if (!Object.hasOwn(csvErrors, result.error)) throw new Error('CSV request failed');
+        if (result.error === 'vendor_time') $('csv-zone').hidden = false;
+        $('csv-error').textContent = (Number.isSafeInteger(result.line) ? tr('Zeile ','Line ') + result.line + ': ' : '') +
+          csvErrors[result.error];
+        return;
+      }
+      const {format, kind, rows, added, duplicates, first, last, digest} = result;
+      if (!['usb','vendor','normalized'].includes(format) || !imported(kind) ||
+          ![rows,added,duplicates].every(n => Number.isSafeInteger(n) && n >= 0) || !rows || rows !== added+duplicates ||
+          !(Date.parse(first) <= Date.parse(last)) || !digest) throw new Error('Invalid import response');
+      if (commit) saved = result;
+      else {
+        const formats = {usb:tr('USB-Export','USB export'), vendor:'FreeTec', normalized:tr('CSV mit Zeitangaben','Timestamped CSV')};
+        $('csv-zone').hidden = format !== 'vendor';
+        $('csv-format').textContent = formats[format] + ' → ' + (kind === 'demo' ? tr('CSV-Demo','CSV demo') : tr('CSV-Archiv','CSV archive'));
+        $('csv-dates').textContent = tr('Ortszeit: ','Local time: ') + date(first) + ' – ' + date(last);
+        $('csv-rows').textContent = rows.toLocaleString(locale);
+        $('csv-added').textContent = added.toLocaleString(locale);
+        $('csv-duplicates').textContent = duplicates.toLocaleString(locale);
+        $('csv-note').textContent = added ? tr('Nur neue Messwerte werden gespeichert.', 'Only new readings will be saved.') :
+          tr('Alle Messwerte sind bereits im Archiv.', 'All readings are already in the archive.');
+        if (format === 'usb') $('csv-note').textContent += tr(' Zeitangabe: Schätzung, sonst erstes Auslesen am PC.',
+          ' Times are estimates or, if unavailable, the first PC read.');
+        $('csv-preview').hidden = false;
+        preview = result;
+      }
+    } catch {
+      if (csvRequest === controller) $('csv-error').textContent = commit
+        ? tr('Import nicht bestätigt. Bitte das Archiv prüfen, bevor du es erneut versuchst.',
+          'Import not confirmed. Check the archive before trying again.')
+        : tr('Vorschau fehlgeschlagen. Verbindung prüfen und Datei erneut wählen.',
+          'Preview failed. Check the connection and choose the file again.');
+    } finally {
+      clearTimeout(timeout);
+      if (csvRequest === controller) {
+        csvRequest = null;
+        committing = false;
+        $('csv-progress').classList.toggle('sr-only', !!preview);
+        $('csv-progress').textContent = preview ? tr('Vorschau bereit. Neu: ','Preview ready. New: ') + preview.added.toLocaleString(locale) : '';
+        csvReady();
+      }
+    }
+    if (saved) await showImport(saved);
+  }
+
   let clearToken;
   const dialog = $('clear-dialog');
   $('clear-usb').onclick = () => {
@@ -735,6 +929,7 @@
     if (!submitting && revision === updateRevision) showUpdates(updates);
     const node = $('collector'), button = $('refresh');
     clearToken = typeof clear_token === 'string' ? clear_token : null;
+    $('csv-open').hidden = !clearToken || location.protocol !== 'http:';
     canRetry = !!(collection && clearToken);
     $('pending').hidden = awaiting_reset !== true;
     const active = ['checking','reading'].includes(collection?.state);
@@ -769,6 +964,8 @@
       clearToken = null;
       canRetry = false;
       if (dialog.open) dialog.close();
+      $('csv-open').hidden = true;
+      if (csvDialog.open) csvDialog.close();
       showUpdates(null);
       $('collector').dataset.state = 'waiting';
       setText('collector', tr('Verbindung unterbrochen', 'Disconnected'));
@@ -786,7 +983,7 @@
     $('clear-usb').disabled = offline || busy;
     $('confirm-clear').disabled = offline;
     for (const id of ['notifications','update-install','update-now']) $(id).disabled = offline;
-    for (const id of ['zoom','export','ranges','archive-views']) $(id).inert = offline;
+    for (const id of ['downloads','archive-downloads','chart-source','csv-all','ranges','archive-views']) $(id).inert = offline;
   }
   function reloadDesktop() {
     try {
@@ -822,13 +1019,13 @@
   }
   // The heartbeat must outlive USB, update capabilities and the Settings view.
   async function watchCollector() {
-    if (busy || document.hidden) return;
+    if (busy || csvRequest || document.hidden) return;
     if (checkingStatus) return checkingStatus;
     const recovering = offline;
     checkingStatus = refreshCollector();
     try {
       const status = await checkingStatus;
-      if (status && (recovering || (status.collection?.state === 'captured' &&
+      if (status && (recovering || (!imported(range) && status.collection?.state === 'captured' &&
           status.collection.observed_at !== lastUsbSnapshot?.observed_at))) await refresh();
     } finally { checkingStatus = null; }
   }
@@ -917,19 +1114,19 @@
     }
   }
   async function refresh(requested = range) {
-    if (offline || busy || dialog.open) return;
+    if (offline || busy || dialog.open || csvDialog.open) return;
     busy = true;
     $('clear-usb').disabled = true;
     $('refresh').disabled = true;
-    const buttons = document.querySelectorAll('[data-range]');
+    const buttons = document.querySelectorAll('[data-range],#csv-all,#chart-source,#csv-open');
     for (const button of buttons) button.disabled = true;
     if (requested !== range) $('usb-observation-status').textContent = tr('Verlauf wird geladen …', 'Loading history…');
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 10000);
+    const timeout = setTimeout(() => controller.abort(), imported(requested) ? 60000 : 10000);
     try {
       const signal = controller.signal;
       const [, ok] = await Promise.all([refreshUsb(signal), refreshObservations(signal, requested),
-        refreshCollector(), $('csv').open && refreshLive(signal)]);
+        refreshCollector(), requested !== 'demo' && $('csv').open && refreshLive(signal)]);
       const s = lastUsbSnapshot;
       $('last-read').textContent = s ? (s.transport_verified ? tr('Letzte USB-Abfrage: ', 'Last USB read: ') : tr('Importiert: ', 'Imported: ')) + date(s.observed_at) : tr('Keine gespeicherte Abfrage', 'No saved read');
       if (ok && requested !== range) {
@@ -938,11 +1135,11 @@
         cursor = -1;
       }
       const key = JSON.stringify([range, range === '0' ? observations : null, s?.observed_at, ok, $('usb-status').dataset.error, $('pending').hidden]);
-      if (key !== chartKey || bounds || requested !== range) {
+      if (key !== chartKey || bounds || requested !== range || imported(range)) {
         renderChart();
         chartKey = key;
       }
-      $('warning').hidden = offline || ok && !$('usb-status').dataset.error;
+      $('warning').hidden = offline || ok && (imported(range) || !$('usb-status').dataset.error);
     } finally {
       lastRefresh = Date.now();
       clearTimeout(timeout);
@@ -965,7 +1162,7 @@
   });
   let lastRefresh = 0;
   setInterval(() => {
-    const interval = ['week','month','year'].includes(range) && !$('csv').open ? 60000 : 15000;
+    const interval = imported(range) ? 300000 : ['week','month','year'].includes(range) && !$('csv').open ? 60000 : 15000;
     if (!document.hidden && Date.now() - lastRefresh >= interval) refresh();
   }, 5000);
 

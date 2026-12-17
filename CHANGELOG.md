@@ -4,6 +4,19 @@
 
 FreeTec Monitor became Temperatursensor in 1.0.5. Versions 1.0.2–1.0.4 and 1.0.10 were internal builds, not public releases.
 
+## 1.0.12 · CSV import, German Excel export and chart navigation · 2026-12-17
+
+Preview a file before saving it and see the imported readings directly on the chart.
+
+### Added
+
+- Import USB exports, FreeTec tables and normalized CSV files from the app window. The preview counts duplicates and new readings. The original USB history stays separate.
+- Choose **Excel (DE)** for semicolon-separated columns and decimal commas or **CSV** for the standard format.
+
+### Changed
+
+- The chart no longer needs zoom buttons. Scroll to zoom, press **+** or **−** on the focused chart, or select the same period again to restore the full view.
+
 ## 1.0.11 · Server recovery, one-click updates and Settings · 2026-12-17
 
 The dashboard reconnects when the local server returns. Updates start only when you click.

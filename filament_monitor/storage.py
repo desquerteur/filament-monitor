@@ -398,6 +398,12 @@ class Store:
                 " WHERE kind=? ORDER BY timestamp DESC,id DESC LIMIT ?", (kind, limit))
             return [dict(row) for row in rows]
 
+    def count(self, kind):
+        # A heartbeat does not need to aggregate all imported measurements.
+        validate_kind(kind)
+        with closing(self.connect()) as db:
+            return db.execute("SELECT COUNT(*) FROM readings WHERE kind=?", (kind,)).fetchone()[0]
+
     def stats(self, *, kind="live"):
         validate_kind(kind)
         with closing(self.connect()) as connection:
@@ -441,11 +447,11 @@ class Store:
                 count += 1
         return count
 
-    def export_csv(self, stream: TextIO, *, kind="live", limit=None):
+    def export_csv(self, stream: TextIO, *, kind="live", limit=None, excel=False):
         validate_kind(kind)
         if limit is not None:
             validate_limit(limit)
-        writer = csv.DictWriter(stream, fieldnames=FIELDS)
+        writer = csv.DictWriter(stream, fieldnames=FIELDS, delimiter=";" if excel else ",")
         writer.writeheader()
         query = ("SELECT timestamp,temperature_c,humidity_pct,source,kind FROM readings"
                  " WHERE kind=? ORDER BY timestamp DESC,id DESC")
@@ -455,4 +461,8 @@ class Store:
             parameters = (kind, limit)
         with closing(self.connect()) as connection:
             for row in connection.execute(query, parameters):
-                writer.writerow(dict(row))
+                values = dict(row)
+                if excel:
+                    for key in ("temperature_c", "humidity_pct"):
+                        values[key] = str(values[key]).replace(".", ",")
+                writer.writerow(values)

@@ -1,6 +1,6 @@
 [project]
 name = "filament-monitor"
-version = "1.0.11"
+version = "1.0.12"
 description = "Local-only filament-box measurement archive and dashboard"
 requires-python = ">=3.11"
 dependencies = []

@@ -9,7 +9,21 @@
     "Jetzt verbinden": "Reconnect now",
     "Schließen": "Close",
     "Darstellung": "Appearance",
-    "Mit dem Mausrad zoomen": "Scroll to zoom",
+    "Zoom: Mausrad oder + / −. Für die volle Ansicht den Zeitraum erneut wählen oder 0 drücken.": "Zoom with the wheel or + / −. Select the period again or press 0 to reset.",
+    "CSV-Archiv": "CSV archive",
+    "CSV-Demo": "CSV demo",
+    "Gesamter Zeitraum": "Full period",
+    "CSV importieren …": "Import CSV…",
+    "CSV importieren": "Import CSV",
+    "USB-Export, FreeTec-Datei oder CSV-Archiv. Bis zu 128 MiB und 600.000 Messwerte. Der USB-Verlauf bleibt unverändert.": "Choose a USB export, FreeTec file or CSV archive. Up to 128 MiB and 600,000 readings. USB history stays unchanged.",
+    "Datei wählen …": "Choose file…",
+    "Zeitangaben in der FreeTec-Datei": "Times in the FreeTec file",
+    "PC-Ortszeit mit Zeitumstellung": "PC local time with daylight saving",
+    "Vorschau": "Preview",
+    "Messwerte": "Readings",
+    "Duplikate": "Duplicates",
+    "Neu": "New",
+    "Importieren": "Import",
     "Zurück zum Diagramm": "Back to chart",
     "Allgemein": "General",
     "Update-Hinweise": "Update notifications",
@@ -20,9 +34,6 @@
     "Daten und Gerät": "Data and logger",
     "PC-Archiv": "PC archive",
     "Dunkel": "Dark mode",
-    "Vergrößern": "Zoom in",
-    "Verkleinern": "Zoom out",
-    "Zurücksetzen": "Reset zoom",
     "Zeitdetails": "Time details",
     "Anzeigekorrektur": "Display offsets",
     "Nur für das USB-Diagramm und seine Statistik. Originale, CSV und Gerät bleiben unverändert.": "Only the USB chart and its statistics change. Original records, CSV and logger are unaffected.",
@@ -83,7 +94,7 @@
     "Der FreeTec NC7004-675 wird nur ausgelesen. Geräteeinstellungen und Firmware bleiben unverändert.": "The FreeTec NC7004-675 is read only. Device settings and firmware remain unchanged.",
     "Importiertes CSV-Archiv": "Imported CSV archive",
     "CSV-Archiv mit Zeitangaben": "Timestamped CSV archive",
-    "Dieses Archiv und der Export in diesem Abschnitt enthalten keine Messwerte aus dem USB-Gerätespeicher.": "This archive and its own CSV export exclude USB readings.",
+    "Nur importierte Messwerte. USB-Verlauf und Demodaten bleiben getrennt.": "Imported readings only. USB history and demo readings are separate.",
     "Letzter Messwert mit Zeitangabe": "Latest timestamped reading",
     "Keine Zeitangabe vorhanden": "No timestamp available",
     "Lokale Messwerte werden geladen …": "Loading local records…",
@@ -93,7 +104,6 @@
     "Quelle: unbekannt": "Source: unavailable",
     "Letzte Messwerte": "Recent readings",
     "Die letzten zehn Messwerte in der Zeitzone des Browsers.": "Latest 10 stored live records. Times are shown in your browser’s time zone.",
-    "CSV exportieren": "Export live CSV",
     "Letzte Messwerte, neueste zuerst": "Recent stored live measurements, newest first",
     "Zeitpunkt": "Recorded at",
     "Noch keine Messwerte im separaten CSV-Archiv.": "No timestamped live readings are stored in the separate CSV archive.",
@@ -120,7 +130,7 @@
       localStorage.setItem('language', selector.value);
       if (!document.getElementById('settings').hidden) sessionStorage.setItem('return-settings','yes');
       const range = document.querySelector('[data-range][aria-pressed=true]');
-      if (range) sessionStorage.setItem('switch-range', range.dataset.range);
+      sessionStorage.setItem('switch-range', range?.dataset.range ?? document.getElementById('chart-source').value);
       history.replaceState(null, '', location.pathname);
     } catch { location.hash = selector.value; }
     location.reload();
