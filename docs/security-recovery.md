@@ -18,20 +18,24 @@ A local CSV/database backup does not restore device firmware or erase protection
 
 ## Installed Windows updates
 
-Only the installed desktop enables the preference endpoints POST /api/updates/on
-and /api/updates/off with the same loopback, origin, action and token requirements
-as Retry. They accept no download location, program name, version or arguments.
+Only the installed desktop exposes the update controls. `POST /api/updates/on`
+and `POST /api/updates/off` toggle background notifications, not installation.
+The background check reads release metadata only. The update button sends
+`POST /api/updates/install` with `{"action":"install"}` to check and, if a newer
+stable version exists, download and install it. All three endpoints require
+the same loopback Host, matching Origin, action validation and per-process
+token as Retry. They accept no download location, program name, version or arguments.
 The updater uses fixed GitHub API and release URL patterns, HTTPS, bounded
 downloads and numeric stable versions. It does not trust a release checksum
 alone. The detached 64-byte ECDSA P-256 signature authenticates the ASCII setup
 basename (including product, version and architecture), LF and lowercase SHA-256
 hex digest using SHA-256 and a public key pinned in Update.cs. The helper
-checks once before staging is marked ready and again on exit, holding the
+checks the downloaded setup and verifies it again at handoff, holding the
 installer open read-only through execution. It also checks the registered
 installed version before launch. Setup runs as the current user without a shell.
 This does not defend against an already compromised user account, modified
 local installation or compromised signing machine. It is not Authenticode.
-See [installation and recovery](installer.md#automatic-app-updates).
+See [installation and recovery](installer.md#app-updates).
 
 ## Standalone metadata checker
 

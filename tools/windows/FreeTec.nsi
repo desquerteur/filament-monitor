@@ -137,6 +137,15 @@ Section
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   WriteRegStr HKCU "${KEY}" "DisplayIcon" "$INSTDIR\web\thermometer-red.ico"
   WriteRegStr HKCU "${KEY}" "DisplayName" "Temperatursensor"
+  ; Upgrades from legacy clients have no request receipt.
+  ReadRegStr $4 HKCU "${KEY}" "DisplayVersion"
+  ${If} $4 != ""
+  ${AndIf} $4 != "${VERSION}"
+    FileOpen $5 "$INSTDIR\UPGRADED" w
+    FileWrite $5 "${VERSION}"
+    FileClose $5
+  ${EndIf}
+  ClearErrors
   WriteRegStr HKCU "${KEY}" "DisplayVersion" "${VERSION}"
   WriteRegStr HKCU "${KEY}" "Publisher" "EpicNori"
   WriteRegStr HKCU "${KEY}" "InstallLocation" "$INSTDIR"
@@ -156,6 +165,7 @@ Section "Uninstall"
   RMDir "$INSTDIR\filament_monitor"
   RMDir "$INSTDIR\web"
   RMDir "$INSTDIR\runtime"
+  Delete "$INSTDIR\UPGRADED"
   Delete "$INSTDIR\Uninstall.exe"
   DeleteRegKey HKCU "${KEY}"
 !ifdef SANDBOX

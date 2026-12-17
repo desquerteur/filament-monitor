@@ -145,11 +145,32 @@ The benchmark refuses an existing file. Reserve at least 3 GB. It simulates 525,
 
 The browser checked 60 / 360 / 1,440 / 10,080 / 43,200 / 525,600 records for the six periods ending 15 December 2026 at 15:00 UTC, language switching, decimal formats, reload persistence, range reset and layout from 320 to 1,160 px. Calendar months vary in length.
 
+## Windows app update checks (1.0.11)
+
+Use isolated installations, synthetic readings and controlled release metadata.
+Keep the [signed installer checks](#windows-app-update-checks-106) below. For
+each upgrade, compare the archive before and after without a live collector.
+
+- Test both transitions: an older automatic updater installing on normal
+  exit, and a click-only build installing a newer signed build.
+- Record requests at launch and after a simulated day. Only release metadata
+  should be requested. Confirm that closing with an available version does
+  not start Setup. Repeat with `updates.disabled`: expect no background check.
+- In both languages, open Settings with the gear and return to the chart.
+  Check the available-version notice. Test the button with notifications
+  off, no newer release, offline, and a rejected signature.
+- With a newer version available, click once. Keep a simulated read and
+  archive write pending; verify that handoff waits for completion. Check
+  that the app reopens at the target version, reports success once and
+  does not repeat the notice on the next launch.
+- Reject update requests from the bridge or with an invalid Host, Origin,
+  token or action. A rejected request must not launch Setup.
+
 ## Windows app update checks (1.0.6)
 
-The unit suite covers numeric version comparison, stable-only selection, strict
+The 1.0.6 unit suite covered numeric version comparison, stable-only selection, strict
 repository paths, duplicate and oversized assets, untrusted redirects, failed
-verification, cancellation and close-only handoff. The local HTTP tests reject
+verification, cancellation and close-only handoff. The local HTTP tests rejected
 bridge, wrong-origin and invalid-token setting changes.
 
 For release validation, run the signed build described in [installer.md](installer.md).
@@ -185,3 +206,19 @@ Modern Standby cycles. After resume, starting each of the desktop, Start and
 taskbar links restored the minimized window and foreground ownership was
 confirmed against its original window handle. The archive hash was unchanged.
 This was not a Fast Startup shutdown or a forced hibernation test.
+
+## Local server recovery (1.0.11)
+
+- In a 1.0.9 window-loop simulation, one missed window enumeration returned
+  from the loop despite a still-running browser. The regression test now covers
+  a single miss, a long clock jump, a refused update close and reattachment.
+- In an isolated Windows desktop with a separate port, event names, profile
+  and no USB worker, terminating the embedded Python backend produced a
+  new server session with the same marked browser HWND. Closing that window
+  stopped both backend and supervisor. This is a fault-injection test; it
+  does not establish the cause of an outage on another machine.
+- Run **node tests/web_history.cjs --recovery** to stop and restart a temporary
+  HTTP listener and exercise cached chart access and reconnection.
+- Run **node tests/web_history.cjs --updates** for the click-only controls and
+  one-time installed notice. Release checks must additionally use real signed
+  builds on Windows.

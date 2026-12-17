@@ -82,7 +82,8 @@ class LaunchTests(unittest.TestCase):
     def test_browser_handoff_to_leftover_profile_cannot_exit_silently(self):
         child = Mock()
         child.poll.return_value = 0
-        with patch.object(desktop.subprocess, "Popen", return_value=child), \
+        with patch.object(desktop, "app_window", return_value=None), \
+                patch.object(desktop.subprocess, "Popen", return_value=child), \
                 patch.object(desktop.Path, "is_file", return_value=True), \
                 patch.object(desktop, "window_icons", return_value=[]):
             with self.assertRaisesRegex(RuntimeError, "Could not find the app window"):
@@ -99,3 +100,43 @@ class LaunchTests(unittest.TestCase):
                 patch.object(desktop.time, "monotonic", side_effect=[1, 200]):
             with self.assertRaisesRegex(RuntimeError, "Could not find the app window"):
                 desktop.show_window(desktop.Path("unused"), self.event)
+
+    def test_existing_branded_window_reused_after_backend_restart(self):
+        handle = ctypes.c_void_p(42)
+        user = Mock()
+        user.GetWindowTextW.side_effect = lambda h, b, n: setattr(b, "value", "Temperatursensor")
+        user.IsWindow.return_value = 0
+        with patch.object(desktop.ctypes.windll, "user32", user), \
+                patch.object(desktop, "app_window", side_effect=[handle, handle] + [None]*8), \
+                patch.object(desktop, "window_icons", return_value=[]), \
+                patch.object(desktop, "present", return_value=True), \
+                patch.object(desktop, "taskbar_identity"), patch.object(desktop.time, "sleep"), \
+                patch.object(desktop.Path, "is_file", return_value=True), \
+                patch.object(desktop.subprocess, "Popen") as launch:
+            self.assertFalse(desktop.show_window(desktop.Path("unused"), self.event))
+            launch.assert_not_called()
+
+    def test_missed_poll_long_pause_and_refused_close_resume_usb(self):
+        handle = ctypes.c_void_p(42)
+        child, user, updates = Mock(), Mock(), Mock()
+        child.poll.return_value = None
+        user.IsWindow.return_value = 0
+        user.GetWindowTextW.side_effect = lambda h, b, n: setattr(b, "value", "Temperatursensor")
+        user.GetPropW.return_value = user.PostMessageW.return_value = 1
+        poller = desktop.Poller()
+        updates.ready.is_set.side_effect = [True, True, True] + [False]*3
+        windows = [None, handle, None, handle, handle] + [None]*8
+        with patch.object(desktop.ctypes.windll, "user32", user), \
+                patch.object(desktop, "app_window", side_effect=windows), \
+                patch.object(desktop, "window_icons", return_value=[]), \
+                patch.object(desktop, "present", return_value=True), \
+                patch.object(desktop, "taskbar_identity"), patch.object(desktop.time, "sleep"), \
+                patch.object(desktop.time, "monotonic", side_effect=[0, 1, 2, 7200, 7200, 7200, 7220]), \
+                patch.object(desktop.Path, "is_file", return_value=True), \
+                patch.object(desktop.subprocess, "Popen", return_value=child):
+            self.assertFalse(desktop.show_window(desktop.Path("unused"), self.event, updates, poller))
+            updates.abort_close.assert_called_once()
+            user.PostMessageW.assert_called_once()
+            self.assertFalse(poller.paused.is_set())
+            self.assertTrue(poller.wake.is_set())
+            child.terminate.assert_not_called()

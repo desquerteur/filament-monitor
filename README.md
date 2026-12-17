@@ -17,7 +17,7 @@ Windows 10 or 11 (x64) with Chrome or Edge. Python is bundled. Choose the file e
 2. The dashboard opens on the last 24 hours. Choose a period from one hour to one year, then zoom in to inspect a change. Longer histories build up through regular USB imports.
 3. Export the selected period as CSV to keep every reading, not just the points drawn on screen. Display offsets affect only the USB chart and its statistics. The CSV, original readings and logger stay unchanged.
 
-Use the **gear** to choose language, appearance, display offsets, updates and history controls. Scroll over the chart to zoom around a reading, or use **+** and **−**. If the logger is missing, the app keeps your history visible. Reconnect it or select **Retry** to request a fresh read.
+Select the **gear** at the top right to open the **Settings** tab for language, appearance, display offsets, updates and history controls. Select **Back to chart** to return. Scroll over the chart to zoom around a reading, or use **+** and **−**. If the logger is missing, the app keeps your history visible. Reconnect it or select **Retry** to request a fresh read.
 
 > **How to read the times:** **Est. / Geschätzt** marks a sample time estimated from consecutive records and the logging interval. **PC** marks when the PC first saw the record. Neither is an exact sensor timestamp. [How offline readings are reconstructed](docs/usage.md#interactive-usb-observation-graphs)
 
@@ -25,7 +25,9 @@ Use the **gear** to choose language, appearance, display offsets, updates and hi
 
 Setup installs for your account without adding a service or a startup entry. The app reads at launch, every 60 seconds after a successful read and on detected USB changes. A successful read does not necessarily mean a new measurement.
 
-**Automatic app updates:** Install 1.0.6 or newer once. The Windows app checks GitHub on launch and daily while open, downloads only stable upgrades, verifies a detached signature and installs on normal exit after USB work finishes. Disable **Automatic app updates** under **Settings** to cancel a pending update and stop future checks. No readings are sent. See [update and signing details](docs/installer.md#automatic-app-updates).
+**Local server unavailable?** The dashboard keeps the last chart and retries automatically. If it stays offline, open the Temperatursensor shortcut again. [Recovery and local diagnostics](docs/diagnostics.md)
+
+**App updates (1.0.11):** In **Settings**, select **Check & install** to check for a newer stable version and install it in one step. If a notice already shows a new version, select **Update now**. The app verifies the download, waits for USB work to finish and reopens after installation. Optional notifications check GitHub for release information only. Closing the window alone never starts an update. [Updating from an older version or turning off notices](docs/installer.md#app-updates)
 
 **Window startup:** The installed launcher checks that the window actually appears or reports why it could not be shown. See [startup troubleshooting](docs/installer.md#starting-the-app).
 

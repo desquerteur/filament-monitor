@@ -66,6 +66,10 @@ class ClearTests(unittest.TestCase):
         class Options:
             status = {"state": "current"}
 
+            def request_install(self):
+                self.status = {"state": "searching"}
+                return True
+
             def set_enabled(self, value):
                 self.status = {"state": "checking" if value else "off"}
 
@@ -88,6 +92,13 @@ class ClearTests(unittest.TestCase):
                 headers = {"Origin": origin, "Content-Type": "application/json",
                            "X-FreeTec-Token": token}
                 self.assertNotIn("updates", request({"X-FreeTec-Bridge": "1"})[1])
+                install = "/api/updates/install"
+                start = json.dumps({"action": "install"})
+                self.assertEqual(request({**headers, "X-FreeTec-Bridge": "1"}, start, install)[0], 405)
+                self.assertEqual(request({**headers, "Origin": "https://example.org"}, start, install)[0], 403)
+                self.assertEqual(request({**headers, "X-FreeTec-Token": "invalid"}, start, install)[0], 403)
+                self.assertEqual(request(headers, "{}", install)[0], 400)
+                self.assertEqual(request(headers, start, install), (202, {"state": "searching"}))
                 option = "/api/updates/off"
                 disable = json.dumps({"updates": "off"})
                 self.assertEqual(request({**headers, "X-FreeTec-Bridge": "1"}, disable, option)[0], 405)

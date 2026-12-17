@@ -3,10 +3,22 @@
 (() => {
   const english = {
     "Einstellungen": "Settings",
+    "Der lokale Server antwortet nicht.": "The local server isn’t responding.",
+    "Die App versucht automatisch, die Verbindung wiederherzustellen. Angezeigte Werte können veraltet sein.": "The app is reconnecting automatically. Displayed readings may be out of date.",
+    "Bleibt diese Meldung stehen, öffne „Temperatursensor“ erneut über die Windows-Verknüpfung.": "If this message stays on screen, open Temperatursensor again using the Windows shortcut.",
+    "Jetzt verbinden": "Reconnect now",
     "Schließen": "Close",
     "Darstellung": "Appearance",
     "Mit dem Mausrad zoomen": "Scroll to zoom",
-    "Nur App-Updates mit gültiger Signatur werden beim Schließen installiert. Messwerte bleiben auf diesem PC.": "Only app updates with a valid signature install on close. Readings stay on this PC.",
+    "Zurück zum Diagramm": "Back to chart",
+    "Allgemein": "General",
+    "Update-Hinweise": "Update notifications",
+    "Im Hintergrund nur die Versionsnummer prüfen. Kein automatischer Download.": "Check the version number in the background without downloading the update.",
+    "Ein Klick sucht nach einer neuen Version. Wenn eine verfügbar ist, prüft die App die Signatur, installiert das Update und startet neu.": "One click checks for a new version. If available, the app verifies the signature, installs the update and restarts.",
+    "Das Update wird geprüft und installiert. Die App startet danach neu.": "The app will verify and install the update, then restart.",
+    "Updates starten jetzt nur auf Klick. Über das Zahnrad öffnest du die neuen Einstellungen.": "Updates now start only when you click. Use the gear to open the new Settings tab.",
+    "Daten und Gerät": "Data and logger",
+    "PC-Archiv": "PC archive",
     "Dunkel": "Dark mode",
     "Vergrößern": "Zoom in",
     "Verkleinern": "Zoom out",
@@ -18,7 +30,6 @@
     "Feuchte (Prozentpunkte)": "Humidity (percentage points)",
     "Übernehmen": "Apply",
     "Auf null setzen": "Reset to zero",
-    "Automatische App-Updates": "Automatic app updates",
     "USB-Gerät wird gesucht …": "Checking USB…",
     "Messwerte werden geladen …": "Looking for saved readings…",
     "Aktualisieren": "Refresh",
@@ -107,7 +118,7 @@
   selector.onchange = () => {
     try {
       localStorage.setItem('language', selector.value);
-      if (document.getElementById('settings').open) sessionStorage.setItem('return-settings','yes');
+      if (!document.getElementById('settings').hidden) sessionStorage.setItem('return-settings','yes');
       const range = document.querySelector('[data-range][aria-pressed=true]');
       if (range) sessionStorage.setItem('switch-range', range.dataset.range);
       history.replaceState(null, '', location.pathname);

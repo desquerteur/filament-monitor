@@ -18,7 +18,7 @@ class Launcher {
         return true;
     }
 
-    static string Start() {
+    static string Start(bool recovery) {
         string root = AppDomain.CurrentDomain.BaseDirectory;
         string signal = @"Local\Temperatursensor.Ready." + Guid.NewGuid().ToString("N");
         using (var launch = new EventWaitHandle(false, EventResetMode.ManualReset,
@@ -32,11 +32,22 @@ class Launcher {
                 WorkingDirectory = root, UseShellExecute = false
             };
             info.EnvironmentVariables["TEMPERATURSENSOR_READY"] = signal;
+            if (recovery) info.EnvironmentVariables["TEMPERATURSENSOR_RECOVERED"] = "1";
             using (var app = Process.Start(info)) {
                 AllowSetForegroundWindow(app.Id);
                 var timer = Stopwatch.StartNew();
                 while (timer.ElapsedMilliseconds < 32000) {
-                    if (ready.WaitOne(150)) return null;
+                    if (ready.WaitOne(150)) {
+                        // Only supervise this child, never a service or startup job.
+                        // Release the setup interlock as soon as the window is ready.
+                        launch.Dispose();
+                        app.WaitForExit();
+                        if (app.ExitCode != 0 && !recovery) {
+                            Thread.Sleep(600);
+                            return Start(true);
+                        }
+                        return null;
+                    }
                     if (app.HasExited) {
                         if (ready.WaitOne(0)) return null;
                         throw new InvalidOperationException();
@@ -51,7 +62,7 @@ class Launcher {
     [STAThread]
     static void Main() {
         string error;
-        try { error = Start(); }
+        try { error = Start(false); }
         catch (Exception) {
             error = "Programmstart fehlgeschlagen. Bitte Temperatursensor neu installieren. Messdaten bleiben erhalten.\n" +
                     "Could not start Temperatursensor. Reinstall the app; your readings are kept.";

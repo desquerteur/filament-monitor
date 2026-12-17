@@ -1,4 +1,4 @@
-"""Installed Windows app only: stage signed stable releases, apply after clean shutdown."""
+"""Installed Windows app only: quiet notices and an explicit, signed update transaction."""
 import json
 import os
 from pathlib import Path
@@ -67,16 +67,34 @@ class Updates:
         self.cache = folder / "Updates"
         self.off = folder / "updates.disabled"
         self.lock = threading.Lock()
-        self.cancel = threading.Event()
-        self.pending = None
-        self.state = "off" if self.off.exists() else "checking"
+        self.timer = None
+        self.generation = 0
+        self.enabled = not self.off.exists()
+        self.pending = self.target = None
+        self.ready = threading.Event()
+        self.state = "checking" if self.enabled else "off"
         self.closed = False
+        # A receipt is data only. It never authorizes or resumes installation.
+        self.receipt = folder / "update-requested"
+        self.install_failed = False
+        self.upgraded = (root / "UPGRADED").is_file()
+        try:
+            requested = self.receipt.read_text(encoding="ascii").strip()
+            if re.fullmatch(VERSION, requested):
+                self.install_failed = (tuple(map(int, requested.split("."))) >
+                                       tuple(map(int, self.version.split("."))))
+                if not self.install_failed:
+                    self.upgraded = True
+                    self.receipt.unlink(missing_ok=True)
+        except (OSError, UnicodeError):
+            pass
 
     @property
     def status(self):
         with self.lock:
-            return {"version": self.version, "state": self.state,
-                    "target": self.pending[0] if self.pending else None}
+            return {"version": self.version, "state": self.state, "enabled": self.enabled,
+                    "target": self.target, "install_failed": self.install_failed,
+                    "installed": self.version if self.upgraded and not self.install_failed else None}
 
     def start(self):
         # A detached helper cannot delete its own image while running.
@@ -88,85 +106,144 @@ class Updates:
             except OSError:
                 pass
         with self.lock:
-            if self.state != "off":
-                self._start()
+            if self.enabled and not self.closed:
+                self._schedule(0)
 
-    def _start(self):
-        self.state = "checking"
-        self.cancel = threading.Event()
-        threading.Thread(target=self._run, args=(self.cancel,), daemon=True).start()
+    def _schedule(self, delay):
+        if self.timer:
+            self.timer.cancel()
+        self.timer = threading.Timer(delay, self._notice, args=(self.generation,))
+        self.timer.daemon = True
+        self.timer.start()
+
+    def _notice(self, generation):
+        # Metadata only. This worker has no download or installation path.
+        with self.lock:
+            if self.closed or not self.enabled or generation != self.generation:
+                return
+            self.state = "checking"
+        try:
+            update = candidate(self.version, json.loads(fetch(LATEST, 1 << 20)))
+            state = "available" if update else "current"
+        except Exception:
+            state, update = "unavailable", None
+        with self.lock:
+            if generation == self.generation and not self.closed:
+                self.target = update[0] if update else None
+                self.state = state
+                self._schedule(86400)
+
+    BUSY = {"searching", "downloading", "verifying", "installing"}
 
     def set_enabled(self, enabled):
         with self.lock:
-            if self.closed or enabled == (self.state != "off"):
-                return
-            if enabled:
-                self.off.unlink(missing_ok=True)
-                self._start()
-            else:
-                self.off.touch()
-                self.cancel.set()
-                self.state = "off"
-                if self.pending:
-                    shutil.rmtree(self.pending[1], ignore_errors=True)
-                    self.pending = None
+            if self.closed or self.state in self.BUSY:
+                return False
+            if enabled != self.enabled:
+                if enabled:
+                    self.off.unlink(missing_ok=True)
+                else:
+                    self.off.touch()
+                self.enabled = enabled
+                self.generation += 1
+                if self.timer:
+                    self.timer.cancel()
+                self.target = None
+                self.state = "checking" if enabled else "off"
+                if enabled:
+                    self._schedule(0)
+            return True
 
-    def _run(self, cancel):
-        while not cancel.is_set():
-            stage = None
-            try:
-                update = candidate(self.version, json.loads(fetch(LATEST, 1 << 20)))
-                if update:
-                    version, name, base = update
-                    signature = fetch(base + name + ".sig", 64)
-                    if cancel.is_set():
-                        return
-                    payload = fetch(base + name, 64 << 20)
-                    if cancel.is_set():
-                        return
-                    self.cache.mkdir(parents=True, exist_ok=True)
-                    stage = Path(tempfile.mkdtemp(prefix="stage-", dir=self.cache))
-                    (stage / (name + ".sig")).write_bytes(signature)
-                    (stage / name).write_bytes(payload)
-                    del payload
-                    subprocess.run([self.helper, version, stage], check=True, timeout=30)
-                with self.lock:
-                    if cancel.is_set():
-                        return
-                    if update:
-                        self.pending = (version, stage)
-                        self.state = "ready"
-                        stage = None
-                        return
-                    self.state = "current"
-            except Exception:
-                with self.lock:
-                    if cancel.is_set():
-                        return
-                    self.state = "unavailable"
-            finally:
-                if stage:
-                    shutil.rmtree(stage, ignore_errors=True)
-            if cancel.wait(86400):
+    def request_install(self):
+        # Only the protected POST starts this thread. Supersede any slow notice
+        # request without waiting for DNS or letting it overwrite the result.
+        with self.lock:
+            if self.closed or self.state in self.BUSY:
+                return False
+            self.generation += 1
+            if self.timer:
+                self.timer.cancel()
+            self.state = "searching"
+            self.install_failed = False
+            self.target = None
+            threading.Thread(target=self._install, daemon=True).start()
+            return True
+
+    def _progress(self, state, target=None):
+        with self.lock:
+            if self.closed:
+                return False
+            self.state = state
+            self.target = target
+            if state not in self.BUSY and self.enabled:
+                self._schedule(86400)
+            return True
+
+    def _install(self):
+        stage = None
+        try:
+            update = candidate(self.version, json.loads(fetch(LATEST, 1 << 20)))
+            if not update:
+                self._progress("current")
                 return
+            version, name, base = update
+            if not self._progress("downloading", version):
+                return
+            signature = fetch(base + name + ".sig", 64)
+            if len(signature) != 64 or self.closed:
+                raise ValueError("Invalid signature or cancelled request")
+            payload = fetch(base + name, 64 << 20)
+            if not self._progress("verifying", version):
+                return
+            self.cache.mkdir(parents=True, exist_ok=True)
+            stage = Path(tempfile.mkdtemp(prefix="stage-", dir=self.cache))
+            (stage / (name + ".sig")).write_bytes(signature)
+            (stage / name).write_bytes(payload)
+            del payload
+            subprocess.run([self.helper, version, stage], check=True, timeout=30)
+            with self.helper.open("rb") as source, (stage / "Update.exe").open("xb") as target:
+                shutil.copyfileobj(source, target)
             with self.lock:
-                if cancel.is_set():
+                if self.closed:
                     return
-                self.state = "checking"
+                self.pending = (version, stage)
+                stage = None
+                self.state = "installing"
+                self.ready.set()
+        except Exception:
+            self._progress("failed")
+        finally:
+            if stage:
+                shutil.rmtree(stage, ignore_errors=True)
 
-    def finish(self):
-        # Called after USB/SQLite workers have stopped. The helper waits for the
-        # embedded runtime itself to exit before allowing setup to replace it.
+    def abort_close(self):
+        with self.lock:
+            self.ready.clear()
+            if self.pending:
+                shutil.rmtree(self.pending[1], ignore_errors=True)
+                self.pending = None
+            self.state = "failed"
+            if self.enabled:
+                self._schedule(86400)
+
+    def finish(self, *, handoff=False):
+        # Normal close never installs. The desktop authorizes the handoff only
+        # after seeing ready and draining USB and SQLite workers.
         with self.lock:
             self.closed = True
-            self.cancel.set()
-            if not self.pending or self.off.exists():
+            self.generation += 1
+            if self.timer:
+                self.timer.cancel()
+            if not self.pending:
                 return
             version, stage = self.pending
-            helper = stage / "Update.exe"
+            self.pending = None
+            if not handoff:
+                shutil.rmtree(stage, ignore_errors=True)
+                return
             try:
-                with self.helper.open("rb") as source, helper.open("xb") as target:
-                    shutil.copyfileobj(source, target)
-                subprocess.Popen([helper, version, stage, str(os.getpid())], cwd=stage)
+                self.receipt.write_text(version, encoding="ascii")
+                subprocess.Popen([stage / "Update.exe", version, stage, str(os.getpid())], cwd=stage)
             except OSError as exc:
+                shutil.rmtree(stage, ignore_errors=True)
                 raise RuntimeError("Update konnte nicht gestartet werden.\nCould not start update.") from exc

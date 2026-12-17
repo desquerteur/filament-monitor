@@ -60,6 +60,22 @@ class Update {
                 result = Run(args);
             }
         } catch (Exception) { /* Fail closed. */ }
+        // The launcher refuses to start while the update gate is held.
+        // Never take a launch path or command from downloaded metadata.
+        if (args.Length == 3 && result == 0) {
+            try {
+                string root = Path.Combine(Environment.GetFolderPath(
+                    Environment.SpecialFolder.LocalApplicationData), @"Programs\FreeTec Monitor");
+                using (Process.Start(new ProcessStartInfo(Path.Combine(root, "Temperatursensor.exe")) {
+                    WorkingDirectory = root, UseShellExecute = false
+                })) { }
+            } catch (Exception) {
+                System.Windows.Forms.MessageBox.Show(
+                    "Update installiert. Bitte Temperatursensor erneut öffnen.\n" +
+                    "Update installed. Please reopen Temperatursensor.", "Temperatursensor");
+                return 6;
+            }
+        }
         if (args.Length == 3 && result != 0) {
             System.Windows.Forms.MessageBox.Show(
                 "Update fehlgeschlagen. Bitte die aktuelle Version manuell installieren.\n" +

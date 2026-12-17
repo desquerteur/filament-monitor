@@ -139,7 +139,7 @@ The real Android test used a temporary ADB USB reverse mapping from phone port 8
 
 ## Interactive USB observation graphs
 
-The dashboard defaults to German. Select **English** or **Deutsch** under **Settings** (gear icon). The choice is saved in this browser profile for this local address. Changing languages keeps the current range; a normal launch starts on **24 h**. Windows setup stays German and pre-browser startup errors are bilingual.
+The dashboard defaults to German. Open the **Settings** tab with the gear at the top right and select **English** or **Deutsch**. Choose **Back to chart** / **Zurück zum Diagramm** to return. The choice is saved in this browser profile for this local address. Changing languages keeps the current range; a normal launch starts on **24 h**. Windows setup stays German and pre-browser startup errors are bilingual.
 
 The six periods are **1 h**, **6 h**, **24 h**, **7 days**, **1 month**, **1 year**. They run to now, not to the last sample. A week is 168 hours; month and year subtract calendar months in local time, clamping to the last valid day. Every period reads the full matching PC archive, not just the recent list. Empty portions stay empty. Time details separates the selected estimate from the PC read. These ranges do not delete older records. **Recent / Verlauf** below the plot retains its separate cap of 2,000 additions from the latest 2,049 captures. **USB page / USB-Seite** shows the last page in address order without sample times.
 
@@ -149,7 +149,7 @@ The six periods are **1 h**, **6 h**, **24 h**, **7 days**, **1 month**, **1 yea
 
 **How often to reconnect.** The current reader can address 255 pages × 64 four-byte slots = 16,320 positions, an upper bound of 11 days 8 hours at one minute per record from empty. This is a calculation, not verified usable capacity. Reconnect at least weekly and more often near the final page. Reading does not free slots. Do not rely on recovering a wrap, detecting an entire missed cycle, or indefinite unattended logging. Month and year views depend on the PC archive.
 
-**Zoom and export.** As of 1.0.9, scroll up over the chart to zoom around the nearest reading, or down to return one step. Browser zoom gestures remain available. The chart shows its local start and end above the plot, a time at the cursor and a picker for individual readings. The USB details show the theoretical recording duration from empty at the last verified interval. Settings groups language, appearance, offsets, automatic updates, manual reset instructions and PC history deletion. No control writes to the logger.
+**Zoom and export.** As of 1.0.9, scroll up over the chart to zoom around the nearest reading, or down to return one step. Browser zoom gestures remain available. The chart shows its local start and end above the plot, a time at the cursor and a picker for individual readings. The USB details show the theoretical recording duration from empty at the last verified interval. No control writes to the logger.
 
 Select a reading, then press **+** to halve the period around it down to 15 minutes. Each zoom loads a fresh selection, including previously hidden points. **−** steps back; **Reset zoom** returns to the rolling period. Local clock labels use round steps, widening as space requires. **Time details** expands the USB observation history for the selected point. On the local dashboard, **USB-CSV** downloads the entire selected period, not the reduced preview. GET `/api/usb.csv?start=…&end=…` uses the same inclusive Unix millisecond bounds as the chart, up to 367 days. UTC estimates (blank when unavailable), first PC observation, address, raw °C, raw % RH and interval in seconds have separate columns. The file is for analysis, not reimport as exact readings. Recent and page views do not define a period.
 
@@ -188,9 +188,17 @@ pwsh -NoProfile -File tools/windows/Stop-WifiBridge.ps1
 The helper requires a locally prepared TLS certificate matching the PC address, private key and current-user DPAPI-protected password under ignored `ops/lan/`. It does not silently generate an unauthenticated service, change network category, open firewall/router ports, configure Tailscale or install a CA. Certificate expiry/address changes require renewed pairing. Credentials are in the secrets catalog, never in the repository or URL. With the prepared interface the URL is printed by the helper. A self-signed certificate requires deliberate fingerprint verification before trusting it; do not disable certificate checks globally. An unreachable phone may require a narrowly scoped Private-profile firewall exception; this has not been added automatically. Physical phone-over-Wi-Fi validation is pending phone reconnection. Stop only the bridge to retain the wired monitor.
 
 
+## Settings and app updates
+
+Open the gear at the top right to switch from the chart to **Settings** / **Einstellungen**. Here you can adjust appearance and display offsets, read the manual logger reset instructions or manage PC history. Offsets change the display, not the archive or USB CSV export.
+
+In the installed Windows app, look under updates for the installed version. Select **Check & install** / **Suchen und installieren** to check and install in one step. If the app already shows an available version, use **Update now** / **Jetzt updaten** instead. Either button authorizes installation if a newer stable version is available. You do not need to close the window yourself.
+
+Turn off **Update notifications** / **Update-Hinweise** to stop background checks. You can still update with the button. See [app updates](installer.md#app-updates) for older versions, verification and recovery.
+
 ## Clearing history and battery logging
 
-**PC only.** In the installed desktop dashboard, choose **USB-Verlauf auf dem PC löschen …**.
+**PC only.** In the installed desktop app, open **Settings** and choose **USB-Verlauf auf dem PC löschen …**.
 Cancel leaves data untouched. **PC-Verlauf löschen** permanently removes all
 USB snapshots (including file imports) and their derived observations from
 this database, not just the visible range. The poller and clear operation

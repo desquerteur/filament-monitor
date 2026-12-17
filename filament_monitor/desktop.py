@@ -6,6 +6,7 @@ import threading
 import time
 from pathlib import Path
 
+from . import diagnostics
 from .__main__ import default_db_path
 from .device_capture import CaptureError, capture_once, collector_lock
 from .server import make_server
@@ -18,6 +19,7 @@ class Poller:
         self.status = {"state": "checking"}
         self.stop = threading.Event()
         self.gate = threading.Lock()
+        self.paused = threading.Event()
         self.wake = threading.Event()
 
     def retry(self):
@@ -66,6 +68,9 @@ class Poller:
 
     def run(self, store):
         while not self.stop.is_set():
+            if self.paused.is_set():
+                self.stop.wait(0.25)
+                continue
             with self.gate:
                 if self.stop.is_set():
                     return
@@ -77,7 +82,8 @@ class Poller:
                     observed_at, count = capture_once(store)
                 except CaptureError as exc:
                     self.status = {"state": "waiting", "message": str(exc)}
-                except Exception:
+                except Exception as exc:
+                    diagnostics.error("poller_error", exc)
                     self.status = {"state": "waiting", "message": "Local capture failed."}
                 else:
                     self.status = {"state": "captured", "observed_at": observed_at, "count": count}
@@ -179,9 +185,9 @@ def activate_existing(event):
             return
         time.sleep(0.15)
     notice("Temperatursensor läuft ohne sichtbares Fenster. Start oder USB-Abschluss kann noch dauern. "
-           "Bitte in zwei Minuten erneut öffnen. Wenn das nicht hilft, Windows neu starten.\n"
+           "Bitte in zwei Minuten erneut öffnen. Falls nötig, das alte App-Fenster schließen und die Verknüpfung erneut öffnen.\n"
            "Temperatursensor is running without a visible window. Startup or a final USB read may still be in progress. "
-           "Try opening again in two minutes. If this persists, restart Windows.")
+           "Try opening again in two minutes. If needed, close the old app window and reopen the shortcut.")
 
 
 def taskbar_identity(handle):
@@ -233,7 +239,7 @@ def window_icons():
             yield kind, ctypes.c_void_p(icon)
 
 
-def show_window(folder, activate):
+def show_window(folder, activate, updates=None, poller=None):
     browser = next((Path(os.environ[key]) / exe
                     for key in ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA") if key in os.environ
                     for exe in ("Google/Chrome/Application/chrome.exe", "Microsoft/Edge/Application/msedge.exe")
@@ -242,7 +248,12 @@ def show_window(folder, activate):
         raise RuntimeError("Bitte Chrome oder Edge installieren, um das Programm zu öffnen.\nInstall Chrome or Edge to open the app.")
     env = os.environ.copy()
     env.pop("TEMPERATURSENSOR_READY", None)
-    child = subprocess.Popen([
+    # A previous backend may have gone away without closing its browser.
+    # Reuse only a window carrying our marker, never by title alone.
+    leftover = app_window()
+    if leftover:
+        diagnostics.record("window_reused")
+    child = None if leftover else subprocess.Popen([
         str(browser), f"--user-data-dir={folder / 'WindowProfile'}", "--app=http://127.0.0.1:8766/",
         "--no-first-run", "--no-default-browser-check", "--disable-background-mode",
         "--disable-sync", "--disable-extensions", "--window-size=1160,820",
@@ -251,9 +262,21 @@ def show_window(folder, activate):
     icons = list(window_icons())
     branded = None
     opened = False
-    while child.poll() is None:
-        handle = app_window(child.pid)
+    closing_at = None
+    handoff = False
+    missing = 0
+    close_timeout = None
+    while True:
+        handle = app_window(child.pid if child else None)
+        if not handle and branded:
+            # EnumWindows/visibility can miss a still-live HWND during resume.
+            previous = ctypes.c_void_p(branded)
+            if ctypes.windll.user32.IsWindow(previous) and ctypes.windll.user32.GetPropW(previous, WINDOW_MARK):
+                handle = previous
         if handle:
+            if missing:
+                diagnostics.record("window_recovered")
+                missing = 0
             if branded != handle.value:
                 # The browser can replace its initial icon on navigation. Its favicon
                 # is the same ICO; set both native window sizes as well.
@@ -267,7 +290,8 @@ def show_window(folder, activate):
                     ctypes.windll.user32.SetPropW(handle, WINDOW_MARK, 1)
                     branded = handle.value
                     opened = True
-                    if present(handle):
+                    diagnostics.record("window_open")
+                    if os.environ.get("TEMPERATURSENSOR_RECOVERED") == "1" or present(handle):
                         acknowledge()
                     else:
                         # Do not block window lifetime tracking behind a dialog.
@@ -276,20 +300,72 @@ def show_window(folder, activate):
                             "Window opened. Select Temperatursensor with Alt+Tab.",)).start()
                 elif time.monotonic() > deadline:
                     break
+            if opened and updates and updates.ready.is_set() and not handoff:
+                if closing_at is None:
+                    # Keep status visible and stop scheduling further reads.
+                    poller.paused.set()
+                    closing_at = time.monotonic() + 2.5
+                if time.monotonic() >= closing_at and not poller.gate.locked():
+                    if close_timeout is None:
+                        close_timeout = time.monotonic() + 10
+                    # Only the dedicated, branded top-level window of this child.
+                    if handle.value == branded and ctypes.windll.user32.GetPropW(handle, WINDOW_MARK):
+                        handoff = bool(ctypes.windll.user32.PostMessageW(handle, 0x0010, 0, 0))
+            if close_timeout and time.monotonic() >= close_timeout:
+                # A browser can decline a close. Resume USB instead of waiting forever.
+                updates.abort_close()
+                poller.paused.clear()
+                poller.retry()
+                closing_at = close_timeout = None
+                handoff = False
+                diagnostics.record("update_cancelled")
             if ctypes.windll.kernel32.WaitForSingleObject(activate, 0) == 0:
                 present(handle)
-        elif opened or time.monotonic() > deadline:
+        elif opened:
+            # Count consecutive misses rather than elapsed wall time across sleep.
+            missing += 1
+            if missing == 1:
+                diagnostics.record("window_missing")
+            if missing >= 8 or (child and child.poll() is not None):
+                diagnostics.record("window_close")
+                break
+        elif (child and child.poll() is not None) or time.monotonic() > deadline:
+            diagnostics.record("window_timeout")
             break
         time.sleep(0.35)
     if not opened:
         raise RuntimeError("Kein App-Fenster gefunden. Bitte andere Temperatursensor-Fenster schließen "
-                           "und erneut versuchen. Falls kein Fenster sichtbar ist, Windows neu starten.\n"
+                           "und erneut versuchen. Danach die Verknüpfung erneut öffnen.\n"
                            "Could not find the app window. Close other Temperatursensor windows and try again. "
-                           "If no window is visible, restart Windows.")
+                           "Then open the shortcut again.")
+    if child is None:
+        # A reused profile has no Popen handle; give it time to release the profile.
+        if handoff:
+            time.sleep(1)
+        return handoff
     try:
         child.wait(timeout=3)
     except subprocess.TimeoutExpired:
-        pass  # Never terminate a browser process on the user's behalf.
+        # Never terminate a browser process on the user's behalf.
+        if handoff:
+            try:
+                child.wait(timeout=12)
+            except subprocess.TimeoutExpired:
+                raise RuntimeError("Update abgebrochen. Bitte erneut versuchen.\n"
+                                   "Window still closing. Please retry the update.") from None
+    return handoff
+
+
+def serve(server, stop):
+    """Retry a failed request loop on the existing, exclusively bound listener."""
+    server.timeout = 0.5
+    while not stop.is_set():
+        try:
+            server.handle_request()
+        except Exception as exc:
+            diagnostics.error("server_error", exc)
+            if not stop.wait(0.5):
+                diagnostics.record("server_restarting")
 
 
 def main():
@@ -301,6 +377,7 @@ def main():
         raise ctypes.WinError()
     try:
         if already_open:
+            diagnostics.record("activate_existing")
             activate_existing(event)
             return
         path = default_db_path()
@@ -309,34 +386,50 @@ def main():
         updates = installed(path.parent)
         with collector_lock(), make_server(store, collection=poller, updates=updates) as server:
             worker = threading.Thread(target=poller.run, args=(store,))
-            http = threading.Thread(target=server.serve_forever)
+            http = threading.Thread(target=serve, args=(server, poller.stop))
             http.start()
+            diagnostics.record("server_start")
             worker.start()
             try:
                 if updates:
                     updates.start()
                 try:
-                    show_window(path.parent, event)
+                    handoff = show_window(path.parent, event, updates, poller)
                 except RuntimeError as exc:
+                    diagnostics.error("window_error", exc)
+                    if updates:
+                        updates.finish()
                     notice(str(exc))
                     return
             finally:
                 poller.close()
-                server.shutdown()
                 http.join()
+                diagnostics.record("server_stop")
+                server.drain_writes()
                 worker.join()  # Complete an in-flight bounded read before releasing the lock.
         if updates:
-            updates.finish()
+            if handoff:
+                diagnostics.record("update_handoff")
+            updates.finish(handoff=handoff)
     finally:
         kernel.CloseHandle(event)
 
 
 if __name__ == "__main__":
+    diagnostics.install(default_db_path().parent)
+    diagnostics.record("app_start")
+    if os.environ.get("TEMPERATURSENSOR_RECOVERED") == "1":
+        diagnostics.record("backend_recovered")
     try:
         main()
     except Exception as exc:
+        diagnostics.error("app_error", exc)
         message = ("Eine USB-Aufzeichnung läuft bereits.\nA USB collector is already running." if str(exc).startswith("A FreeTec collector") else
                    str(exc)) if isinstance(exc, RuntimeError) else (
             "Start fehlgeschlagen. Bitte Schreibzugriff auf die Datenbank und Port 8766 prüfen.\nCould not start. Check database write access and port 8766."
         )
+        if app_window() and os.environ.get("TEMPERATURSENSOR_RECOVERED") != "1":
+            raise
         notice(message)
+    finally:
+        diagnostics.record("app_stop")

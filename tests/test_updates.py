@@ -2,6 +2,7 @@
 import json
 from pathlib import Path
 import tempfile
+import threading
 import unittest
 from unittest.mock import patch
 
@@ -24,6 +25,7 @@ class UpdateTests(unittest.TestCase):
         (self.root / "VERSION").write_text("1.0.6")
         (self.root / "Update.exe").write_bytes(b"fixture")
         self.app = updates.Updates(self.root, self.root)
+        self.addCleanup(self.app.finish)
 
     def test_numeric_only_newer_stable(self):
         for version in ("1.0.5", "1.0.6", "0.99.99"):
@@ -49,49 +51,109 @@ class UpdateTests(unittest.TestCase):
 
     def stage(self, error=None):
         with patch.object(updates, "fetch", side_effect=[json.dumps(release()), b"S"*64, b"setup"]), \
-                patch.object(updates.subprocess, "run", side_effect=error) as verify, \
-                patch.object(self.app.cancel, "wait", return_value=True):
-            self.app._run(self.app.cancel)
+                patch.object(updates.subprocess, "run", side_effect=error) as verify:
+            self.app._install()
             self.assertTrue(verify.call_args.kwargs["check"])
+
+    def test_notice_only_reads_metadata_and_normal_close_does_nothing(self):
+        with patch.object(updates, "fetch", return_value=json.dumps(release())) as fetch, \
+                patch.object(updates.subprocess, "Popen") as run:
+            self.app._notice(0)
+            fetch.assert_called_once_with(updates.LATEST, 1 << 20)
+            self.assertEqual(self.app.timer.interval, 86400)
+            self.assertEqual(self.app.status["target"], "1.0.10")
+            self.assertEqual(self.app.state, "available")
+            self.assertFalse(self.app.cache.exists())
+            self.app.finish()
+            run.assert_not_called()
 
     def test_failed_signature_is_not_executed(self):
         self.stage(OSError())
-        self.assertEqual(self.app.state, "unavailable")
+        self.assertEqual(self.app.state, "failed")
         self.assertFalse(list(self.app.cache.iterdir()))
         with patch.object(updates.subprocess, "Popen") as run:
-            self.app.finish()
+            self.app.finish(handoff=True)
             run.assert_not_called()
 
-    def test_disabled_persists_and_discards_staged_payload(self):
-        self.stage()
+    def test_disabled_persists_but_manual_update_works(self):
         self.app.set_enabled(False)
-        self.assertFalse(list(self.app.cache.iterdir()))
         app = updates.Updates(self.root, self.root)
-        with patch.object(updates.threading, "Thread") as thread:
+        self.addCleanup(app.finish)
+        with patch.object(updates, "fetch", side_effect=[json.dumps(release()), b"S"*64, b"setup"]) as fetch, \
+                patch.object(updates.subprocess, "run"):
             app.start()
             self.assertEqual("off", app.state)
-            thread.assert_not_called()
-            app.set_enabled(True)
-            thread.assert_called_once()
-            self.assertFalse(app.off.exists())
+            fetch.assert_not_called()
+            self.assertTrue(app.request_install())
+            self.assertTrue(app.ready.wait(3))
+            self.assertFalse(app.request_install())
+            self.assertFalse(app.set_enabled(True))
+            self.assertEqual(app.status["state"], "installing")
+            self.assertFalse(app.status["enabled"])
+            self.assertTrue(app.off.exists())
 
-    def test_stage_and_handoff_only_on_close(self):
+    def test_ordinary_close_discards_even_a_verified_stage(self):
+        self.stage()
         with patch.object(updates.subprocess, "Popen") as run:
-            self.stage()
-            self.assertEqual(self.app.status["target"], "1.0.10")
-            run.assert_not_called()
             self.app.finish()
+            run.assert_not_called()
+        self.assertFalse(list(self.app.cache.iterdir()))
+
+    def test_explicit_handoff_and_reopen_result(self):
+        self.stage()
+        with patch.object(updates.subprocess, "Popen") as run:
+            self.app.finish(handoff=True)
             args = run.call_args.args[0]
             self.assertEqual(args[0].name, "Update.exe")
             self.assertEqual(args[1], "1.0.10")
             self.assertEqual(args[3], str(updates.os.getpid()))
+        failed = updates.Updates(self.root, self.root)
+        self.assertTrue(failed.status["install_failed"])
+        self.assertIsNone(failed.status["installed"])
+        (self.root / "VERSION").write_text("1.0.10")
+        installed = updates.Updates(self.root, self.root)
+        self.assertEqual(installed.status["installed"], "1.0.10")
+        self.assertFalse(installed.status["install_failed"])
+        self.assertFalse(installed.receipt.exists())
 
-    def test_cancellation_during_fetch(self):
+    def test_legacy_upgrade_reports_installed(self):
+        (self.root / "UPGRADED").touch()
+        self.assertEqual(updates.Updates(self.root, self.root).status["installed"], "1.0.6")
+
+    def test_offline_retry_current_and_no_background_download(self):
+        with patch.object(updates, "fetch", side_effect=[OSError(), OSError(), json.dumps(release("1.0.6"))]) as io:
+            self.app._notice(0)
+            self.assertEqual(self.app.state, "unavailable")
+            self.app._install()
+            self.assertEqual(self.app.state, "failed")
+            self.app._install()
+            self.assertEqual(self.app.state, "current")
+            self.assertTrue(all(call.args[0] == updates.LATEST for call in io.call_args_list))
+
+    def test_manual_supersedes_stale_metadata_and_coalesces_clicks(self):
+        started, resume = threading.Event(), threading.Event()
+
+        def slow(url, limit):
+            started.set()
+            resume.wait(3)
+            return json.dumps(release())
+
+        with patch.object(updates, "fetch", side_effect=slow) as fetch:
+            self.assertTrue(self.app.request_install())
+            self.assertTrue(started.wait(2))
+            self.assertFalse(self.app.request_install())
+            self.app._notice(0)
+            self.app.finish()
+            resume.set()
+            fetch.assert_called_once()
+            self.assertFalse(self.app.ready.is_set())
+
+    def test_notice_disabled_during_fetch(self):
         def stop(url, limit):
             self.app.set_enabled(False)
             return json.dumps(release())
-        with patch.object(updates, "fetch", side_effect=stop), patch.object(updates.subprocess, "run") as run:
-            self.app._run(self.app.cancel)
-            run.assert_not_called()
+        with patch.object(updates, "fetch", side_effect=stop) as fetch:
+            self.app._notice(0)
+            fetch.assert_called_once()
             self.assertIsNone(self.app.pending)
             self.assertEqual(self.app.state, "off")

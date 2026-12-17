@@ -175,11 +175,6 @@ a { color:var(--blue); text-underline-offset:3px; }
   .controls div { width:100%; }
   .controls button { flex:1; }
 }
-#updates:not([hidden]) { display:flex; align-items:center; flex-wrap:wrap; gap:4px 16px; margin-top:16px; padding-top:8px; border-top:1px solid var(--line); font-size:14px; }
-#updates label { display:flex; align-items:center; gap:8px; min-height:44px; cursor:pointer; font-weight:600; }
-#updates input { width:18px; height:18px; accent-color:var(--blue); margin:0; }
-#update-state { color:var(--muted); font-size:13px; }
-
 :root.dark {
   color-scheme:dark; --paper:#0e1926; --panel:#162536; --ink:#eef5ff;
   --muted:#b3c5d6; --line:#405569; --plot:#223448; --blue:#83caff;
@@ -220,33 +215,81 @@ a { color:var(--blue); text-underline-offset:3px; }
   #correction label { width:100%; }
 }
 
-/* Keep collection controls on the dashboard and preferences in one native dialog. */
-#settings-open,#settings-close {
+/* The gear switches views. Only destructive confirmation uses a dialog. */
+#settings-open {
   position:relative; width:46px; height:46px; flex:none; padding:0;
   background:var(--panel); color:var(--ink); border-color:var(--line);
   font:26px/1 "Segoe UI Symbol","Segoe UI",sans-serif;
 }
-#settings-open:hover,#settings-close:hover,#settings #theme:hover { background:var(--plot); }
 #ready { position:absolute; top:4px; right:4px; width:9px; height:9px; background:var(--blue); border-radius:50%; }
-#settings {
-  width:min(32rem,calc(100% - 24px)); max-height:90dvh; padding:0 20px 20px;
-  color:var(--ink); background:var(--panel); border:1px solid var(--line); border-radius:14px;
-  overscroll-behavior:contain; overflow-wrap:anywhere;
+#settings-close,#dismiss,#dismiss-current,#correction #zero {
+  color:var(--ink); background:var(--panel); border:1px solid var(--line); font-size:14px; gap:8px;
 }
-#settings::backdrop { background:rgb(10 25 42 / 54%); }
-.settings-head { display:flex; align-items:center; justify-content:space-between; padding:12px 0; gap:8px;
-  position:sticky; top:0; background:var(--panel); z-index:1; border-bottom:1px solid var(--line); }
-.preferences { display:grid; grid-template-columns:1fr auto; align-items:center; gap:10px; padding-top:16px; }
-.preferences,#settings #theme { font-size:15px; font-weight:600; }
-#settings #updates p { font-size:13px; color:var(--muted); }
-#settings #clear-usb { white-space:normal; }
-#settings #clear-result:not(:empty) { margin-top:12px; }
-#settings #correction button { white-space:normal; }
+#settings-open:hover,#settings-close:hover,#dismiss:hover,#dismiss-current:hover,#correction #zero:hover { background:var(--plot); }
+#settings { font-size:14px; overflow-wrap:anywhere; }
+#settings-title { padding:16px 24px; background:var(--plot); font-size:24px; }
+#settings-title:focus { outline:none; }
+#settings section {
+  display:grid; grid-template-columns:24% minmax(0,1fr); gap:20px;
+  padding:20px 24px; border-top:1px solid var(--line);
+}
+#settings p,.notice p { color:var(--muted); font-size:14px; }
+#settings p:not(:empty) { margin-top:4px; }
+#settings button,.notice button { white-space:normal; }
+#settings #clear-result,#settings #offset-result { color:var(--usb-ink); }
+#settings #notification-error { color:var(--warning-ink); }
+.preferences { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; font-weight:600; }
+.preferences span { margin-left:20px; }
+.preferences button { min-width:7rem; }
+#correction { padding:12px 0 0; }
+#correction input { width:100%; min-width:0; }
+#correction label { flex:1 1 11rem; min-width:0; }
+#settings .history-tools { margin:0; }
+#settings .history-tools summary { padding:0; min-height:44px; line-height:28px; }
+#settings .history-tools a { color:var(--blue); }
+#settings #deletion { align-items:center; background:var(--paper); }
+.update-row,.notice { display:flex; align-items:center; justify-content:space-between; gap:12px 24px; }
+.update-row button,.notice button { flex:none; max-width:100%; }
+#update-state,.notice strong { font-size:16px; font-weight:650; }
+#updates label { display:flex; align-items:center; gap:10px; min-height:44px; margin-top:8px; cursor:pointer; font-weight:600; }
+#updates #notification-hint { margin:0; }
+#notifications {
+  appearance:none; margin:0; padding:3px; border:1px solid transparent;
+  background:var(--muted); border-radius:12px; width:40px; height:24px; cursor:pointer;
+}
+#notifications::before { content:""; display:block; border-radius:50%; background:var(--panel); width:16px; height:16px; }
+#notifications:checked { background:var(--blue); }
+#notifications:checked::before { margin-left:auto; }
+#notifications:disabled { opacity:.65; cursor:wait; }
+@media(forced-colors:active) {
+  #notifications { appearance:auto; }
+  #notifications::before { display:none; }
+}
+.notice {
+  margin-bottom:16px; padding:12px 20px; font-size:14px; background:var(--usb-wash);
+  border-left:4px solid var(--usb-ink); color:var(--usb-ink); border-radius:6px;
+}
+.notice.failed { color:var(--warning-ink); border-color:currentColor; background:var(--panel); }
+.notice p { color:var(--ink); }
+#dashboard [inert] { opacity:.6; }
+#reconnect,#update-install,#update-now { background:var(--blue); color:var(--panel); border-color:transparent; }
+#reconnect:hover,#update-install:hover,#update-now:hover { text-decoration:underline; text-underline-offset:3px; }
+@media(max-width:900px) {
+  .preferences { display:grid; grid-template-columns:1fr auto; }
+  .preferences span { margin-left:0; }
+  #settings section { grid-template-columns:1fr; gap:8px; padding:16px; }
+  #settings-title { padding:12px 16px; }
+}
+@media(max-width:600px) {
+  .notice,.update-row { flex-direction:column; align-items:stretch; }
+  .notice { padding:12px; }
+  #correction label { flex-basis:100%; }
+  #correction button { flex:1 1 auto; }
+}
 #cursor-time { fill:var(--ink); font-size:14px; font-weight:650; }
 #period { font-size:14px; font-weight:600; }
 #capacity { padding:12px; background:var(--paper); border-radius:6px; margin-bottom:8px; }
 @media(max-width:420px) {
-  #settings { padding:0 12px 12px; }
   .preferences { gap:8px; font-size:14px; }
   #period { font-size:13px; }
 }

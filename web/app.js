@@ -8,7 +8,7 @@
   const format = value => number(value) ? value.toFixed(1).replace('.', en ? '.' : ',') : '—';
   const dateFormat = new Intl.DateTimeFormat(locale, {dateStyle:'medium', timeStyle:'medium'});
   const date = value => dateFormat.format(new Date(value));
-  let busy = false, chartKey;
+  let busy = false, chartKey, offline = false;
   let hasLiveSnapshot = false;
   let lastUsbSnapshot = null;
   let lastUsbKey = null;
@@ -83,18 +83,27 @@
   }
   $('catchup-link').onclick = () => { $('catchup').open = true; };
   const settings = $('settings');
-  $('settings-open').onclick = () => settings.showModal();
-  $('settings-close').onclick = () => settings.close();
+  function settingsView(open) {
+    settings.hidden = $('settings-close').hidden = !open;
+    $('dashboard').hidden = $('chart-controls').hidden = open;
+    window.scrollTo(0, 0);
+    $(open ? 'settings-title' : 'settings-open').focus({preventScroll:true});
+  }
+  $('settings-open').onclick = () => settingsView(true);
+  $('settings-close').onclick = () => settingsView(false);
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && !settings.hidden && !$('clear-dialog').open) settingsView(false);
+  });
   $('pending').querySelector('a').onclick = event => {
     event.preventDefault();
-    settings.showModal();
+    settingsView(true);
     $('reset-help').open = true;
     $('reset-help').querySelector('summary').focus();
   };
   try {
     if (sessionStorage.getItem('return-settings') === 'yes') {
       sessionStorage.removeItem('return-settings');
-      settings.showModal();
+      settingsView(true);
     }
   } catch {}
 
@@ -243,20 +252,30 @@
     setDark(localStorage.getItem('dark') === 'true');
     setOffsets(...JSON.parse(localStorage.getItem('offsets') || '[0,0]'));
   } catch {}
+  try {
+    const draft = sessionStorage.getItem('offset-draft');
+    if (draft) {
+      sessionStorage.removeItem('offset-draft');
+      [$('dt').value, $('dh').value] = JSON.parse(draft);
+    }
+  } catch {}
+  $('correction').oninput = () => { $('offset-result').textContent = ''; };
   $('correction').onsubmit = e => {
     e.preventDefault();
     setOffsets($('dt').valueAsNumber, $('dh').valueAsNumber);
+    $('offset-result').textContent = tr('Korrektur übernommen.', 'Offsets applied.');
     try { localStorage.setItem('offsets', JSON.stringify([deltaT, deltaH])); } catch {}
   };
   $('zero').onclick = () => {
     setOffsets(0, 0);
+    $('offset-result').textContent = tr('Korrektur zurückgesetzt.', 'Offsets reset.');
     try { localStorage.removeItem('offsets'); } catch {}
   };
 
   // Requery instead of magnifying the reduced preview. Keep the chosen point
   // inside the new window even when it is at the very edge of the old one.
   async function zoom(direction) {
-    if (busy || !bounds || dialog.open) return;
+    if (offline || busy || !bounds || dialog.open) return;
     const previous = zooms.slice(), prior = periodData;
     if (direction > 0) {
       const [a,b] = bounds;
@@ -568,6 +587,7 @@
   dialog.onclose = () => refresh();
   $('confirm-clear').onclick = async () => {
     if (busy || !dialog.open || !clearToken) return;
+    statusRequest++; // Ignore a heartbeat started before this mutation.
     busy = $('confirm-clear').disabled = $('cancel-clear').disabled = true;
     $('clear-error').textContent = '';
     $('confirm-clear').textContent = tr('Wird gelöscht …', 'Deleting…');
@@ -603,45 +623,116 @@
       $('confirm-clear').textContent = tr('PC-Verlauf löschen', 'Delete PC history');
     }
   };
-  let canRetry = false, checkingStatus = false;
-  function showUpdates(info) {
-    const option = $('auto-update');
-    $('updates').hidden = !info;
-    $('ready').hidden = info?.state !== 'ready';
-    $('settings-open').title = info?.state === 'ready' ? tr('Update bereit · Einstellungen','Update ready · Settings') :
-      tr('Einstellungen','Settings');
-    if (!info || option.disabled) return;
-    option.checked = info.state !== 'off';
-    const message = {
-      checking: tr('Suche auf GitHub …', 'Checking GitHub…'),
-      current: tr('Aktuell', 'Up to date'),
-      off: tr('Automatische Suche aus', 'Automatic checks off'),
-      unavailable: tr('Update nicht verfügbar · Neuer Versuch später', 'Could not verify an update · Will retry later'),
-      ready: tr('Beim Schließen installieren: ', 'Installs when you close the app: ') + info.target
-    }[info.state];
-    const text = 'v' + info.version + ' · ' + message;
-    if ($('update-state').textContent !== text) $('update-state').textContent = text;
+  let canRetry = false, checkingStatus;
+  let updateRevision = 0, submitting = false, lastUpdate, announced, manual = false;
+  const running = state => ['searching', 'downloading', 'verifying', 'installing'].includes(state);
+  function setText(id, value) {
+    if ($(id).textContent !== value) $(id).textContent = value;
   }
-  $('auto-update').onchange = async event => {
-    const option = event.target, mode = option.checked ? 'on' : 'off';
-    option.disabled = true;
+  let requestError = '';
+  function announceInstall(version) {
+    if (!version || version === announced) return;
+    announced = version;
+    try {
+      if (localStorage.getItem('installed') === version) return;
+      localStorage.setItem('installed', version);
+    } catch {}
+    $('installed-title').textContent = tr('Update installiert · Version ', 'Update installed · Version ') + version;
+    $('installed').hidden = false;
+  }
+  function showUpdates(info) {
+    lastUpdate = info;
+    $('updates').hidden = !info;
+    const available = info?.state === 'available';
+    $('ready').hidden = !available;
+    const gear = $('settings-open');
+    gear.title = available ? tr('Update verfügbar · Einstellungen', 'Update available · Settings')
+      : tr('Einstellungen', 'Settings');
+    gear.setAttribute('aria-label', gear.title);
+    if (!info) {
+      $('installed').hidden = $('update-notice').hidden = true;
+      return;
+    }
+    const {state, version, target, installed} = info;
+    const active = running(state);
+    if (active) requestError = '';
+    const failed = !active && (requestError || info.install_failed || state === 'failed');
+    if (failed || active) $('installed').hidden = true;
+    else announceInstall(installed);
+    const message = failed ? requestError || tr('Update fehlgeschlagen. Bitte erneut versuchen.', 'Update failed. Please try again.') : {
+      off: tr('Update-Hinweise aus', 'Update notifications off'),
+      checking: tr('Versionsnummer wird geprüft …', 'Checking version…'),
+      current: tr('Die App ist aktuell.', 'Up to date'),
+      unavailable: tr('Versionsprüfung fehlgeschlagen.', 'Could not check the latest version.'),
+      available: tr('Update verfügbar · Version ', 'Update available · Version ') + target,
+      searching: tr('Update wird gesucht …', 'Checking for updates…'),
+      downloading: tr('Update wird heruntergeladen …', 'Downloading update…'),
+      verifying: tr('Signatur wird geprüft …', 'Verifying signature…'),
+      installing: tr('Installation nach Abschluss der USB-Abfrage. Die App startet neu …',
+        'Installing after any USB read finishes. The app will restart…')
+    }[state];
+    const label = active ? tr('Läuft …', 'Working…') : failed ? tr('Update erneut versuchen', 'Retry update')
+      : available ? tr('Jetzt updaten', 'Update now') : tr('Suchen und installieren', 'Check & install');
+    setText('version', tr('Installiert: ', 'Installed: ') + version);
+    setText('update-state', message);
+    setText('notice-title', message);
+    $('update-notice').hidden = !(available || active || failed || (manual && state === 'current'));
+    $('update-notice').classList.toggle('failed', failed);
+    const done = !failed && state === 'current';
+    $('notice-hint').hidden = $('update-now').hidden = active || done;
+    $('dismiss-current').hidden = !done;
+    $('notifications').checked = info.enabled;
+    $('notifications').disabled = active || submitting;
+    for (const id of ['update-now', 'update-install']) {
+      setText(id, label);
+      $(id).disabled = active || submitting;
+    }
+  }
+  $('dismiss').onclick = () => {
+    $('installed').hidden = true;
+    $(settings.hidden ? 'settings-open' : 'settings-close').focus();
+  };
+  $('dismiss-current').onclick = () => {
+    manual = false;
+    $('update-notice').hidden = true;
+    $('settings-open').focus();
+  };
+  async function changeUpdate(mode) {
+    if (offline || submitting || !lastUpdate || running(lastUpdate.state)) return;
+    const install = mode === 'install';
+    submitting = true;
+    requestError = '';
+    // Ignore any status request that started before this change completed.
+    updateRevision++;
+    $('notification-error').textContent = '';
+    for (const id of ['notifications','update-install','update-now']) $(id).disabled = true;
+    let result;
     try {
       const response = await fetch('/api/updates/' + mode, {
         method:'POST', redirect:'error', signal:AbortSignal.timeout(5000),
         headers:{'Content-Type':'application/json','X-FreeTec-Token':clearToken},
-        body:JSON.stringify({updates:mode})
+        body:JSON.stringify(install ? {action:'install'} : {updates:mode})
       });
-      if (!response.ok) throw new Error('Setting not saved');
-      const result = await response.json();
-      option.disabled = false;
-      showUpdates(result);
+      const payload = await response.json();
+      if (!response.ok && !(response.status === 409 && install && running(payload.state))) {
+        throw new Error('Update request not accepted');
+      }
+      result = payload;
+      manual = install;
     } catch {
-      option.checked = !option.checked;
-      $('update-state').textContent = tr('Einstellung nicht bestätigt', 'Setting not confirmed');
-    } finally { option.disabled = false; }
-  };
-  function showCollector({collection, clear_token, awaiting_reset, updates}) {
-    showUpdates(updates);
+      if (install) requestError = tr('Start des Updates nicht bestätigt. Bitte erneut versuchen.',
+        'Could not confirm the update started. Please try again.');
+      else $('notification-error').textContent = tr('Einstellung nicht bestätigt.', 'Setting not confirmed.');
+    } finally {
+      submitting = false;
+      updateRevision++;
+      if (!offline) showUpdates(result || lastUpdate);
+    }
+  }
+  $('notifications').onchange = event => changeUpdate(event.target.checked ? 'on' : 'off');
+  $('update-now').onclick = $('update-install').onclick = () => changeUpdate('install');
+  function showCollector({collection, clear_token, awaiting_reset, updates}, revision) {
+    if (!submitting && revision === updateRevision) showUpdates(updates);
     const node = $('collector'), button = $('refresh');
     clearToken = typeof clear_token === 'string' ? clear_token : null;
     canRetry = !!(collection && clearToken);
@@ -670,34 +761,87 @@
       node.textContent = tr('USB verbunden · Abfrage jede Minute', 'USB connected · Reading every minute');
     } else node.textContent = tr('USB-Abfrage überfällig · Gespeicherter Verlauf', 'USB read overdue · Saved history');
   }
-  async function refreshCollector(signal) {
-    try {
-      showCollector(await get('/api/status', signal));
-    } catch {
+  let desktopSession, statusRequest = 0;
+  function setOffline(value) {
+    if (offline === value) return;
+    offline = value;
+    if (offline) {
       clearToken = null;
       canRetry = false;
+      if (dialog.open) dialog.close();
+      showUpdates(null);
       $('collector').dataset.state = 'waiting';
-      $('collector').textContent = tr('Server nicht erreichbar · Gespeicherter Verlauf', 'Server unavailable · Saved history');
-      $('refresh').textContent = tr('Aktualisieren', 'Refresh');
+      setText('collector', tr('Verbindung unterbrochen', 'Disconnected'));
     }
+    if (!offline && document.activeElement === $('reconnect')) {
+      $(settings.hidden ? 'settings-open' : 'settings-title').focus({preventScroll:true});
+    }
+    $('offline').hidden = !offline;
+    $('reconnect').disabled = busy;
+    $('shortcut').hidden = !['127.0.0.1', 'localhost'].includes(location.hostname);
+    $('recovery-status').textContent = offline ? '' : tr('Verbindung wiederhergestellt.', 'Reconnected.');
+    // Language changes navigate away from the only copy of the cached plot.
+    $('language').disabled = offline;
+    $('refresh').hidden = offline;
+    $('clear-usb').disabled = offline || busy;
+    $('confirm-clear').disabled = offline;
+    for (const id of ['notifications','update-install','update-now']) $(id).disabled = offline;
+    for (const id of ['zoom','export','ranges','archive-views']) $(id).inert = offline;
   }
-  // Check only the lightweight state between full archive refreshes.
-  async function watchCollector() {
-    if (busy || checkingStatus || dialog.open || document.hidden || !canRetry) return;
-    checkingStatus = true;
+  function reloadDesktop() {
     try {
-      const status = await get('/api/status', AbortSignal.timeout(4000));
-      if (busy || dialog.open) return;
-      showCollector(status);
-      if (status.collection?.state === 'captured' &&
-          status.collection.observed_at !== lastUsbSnapshot?.observed_at) await refresh();
-    } catch {
-      // The regular refresh handles server errors and keeps the last chart.
-    } finally { checkingStatus = false; }
+      sessionStorage.setItem('switch-range', range);
+      if (!settings.hidden) sessionStorage.setItem('return-settings', 'yes');
+      sessionStorage.setItem('offset-draft', JSON.stringify([$('dt').value, $('dh').value]));
+    } catch {}
+    location.reload();
   }
+  async function refreshCollector() {
+    const request = ++statusRequest, revision = updateRevision;
+    let status;
+    try {
+      status = await get('/api/status', AbortSignal.timeout(4000));
+      if (status?.mode !== 'local-only' || status.device?.label_model !== 'FreeTec NC7004-675') {
+        throw new Error('Unexpected local server');
+      }
+    } catch {
+      if (request === statusRequest) setOffline(true);
+      return;
+    }
+    // A later full refresh takes precedence over an old probe (e.g. on resume).
+    if (request !== statusRequest) return;
+    const session = status.desktop_session;
+    if (session && (offline || desktopSession !== undefined) && session !== desktopSession) {
+      reloadDesktop();
+      return;
+    }
+    desktopSession = session ?? null;
+    setOffline(false);
+    showCollector(status, revision);
+    return status;
+  }
+  // The heartbeat must outlive USB, update capabilities and the Settings view.
+  async function watchCollector() {
+    if (busy || document.hidden) return;
+    if (checkingStatus) return checkingStatus;
+    const recovering = offline;
+    checkingStatus = refreshCollector();
+    try {
+      const status = await checkingStatus;
+      if (status && (recovering || (status.collection?.state === 'captured' &&
+          status.collection.observed_at !== lastUsbSnapshot?.observed_at))) await refresh();
+    } finally { checkingStatus = null; }
+  }
+  $('reconnect').onclick = async () => {
+    if (busy || !offline) return;
+    setText('reconnect', tr('Verbinden …', 'Connecting…'));
+    try { await watchCollector(); }
+    finally { setText('reconnect', tr('Jetzt verbinden', 'Reconnect now')); }
+  };
   async function retry() {
     if (!canRetry) return refresh();
     if (busy || dialog.open) return;
+    statusRequest++;
     busy = $('refresh').disabled = $('clear-usb').disabled = true;
     $('collector').textContent = tr('USB-Gerät wird gesucht …', 'Searching for USB logger…');
     $('collector').dataset.state = 'waiting';
@@ -715,7 +859,7 @@
     } finally {
       busy = false;
       await refresh();
-      if (!accepted) $('collector').textContent = tr('Abfrage nicht gestartet · Bitte erneut versuchen', 'Read not started · Please try again');
+      if (!accepted && !offline) $('collector').textContent = tr('Abfrage nicht gestartet · Bitte erneut versuchen', 'Read not started · Please try again');
     }
   }
   async function refreshLive(signal) {
@@ -773,7 +917,7 @@
     }
   }
   async function refresh(requested = range) {
-    if (busy || dialog.open) return;
+    if (offline || busy || dialog.open) return;
     busy = true;
     $('clear-usb').disabled = true;
     $('refresh').disabled = true;
@@ -785,7 +929,7 @@
     try {
       const signal = controller.signal;
       const [, ok] = await Promise.all([refreshUsb(signal), refreshObservations(signal, requested),
-        refreshCollector(signal), $('csv').open && refreshLive(signal)]);
+        refreshCollector(), $('csv').open && refreshLive(signal)]);
       const s = lastUsbSnapshot;
       $('last-read').textContent = s ? (s.transport_verified ? tr('Letzte USB-Abfrage: ', 'Last USB read: ') : tr('Importiert: ', 'Imported: ')) + date(s.observed_at) : tr('Keine gespeicherte Abfrage', 'No saved read');
       if (ok && requested !== range) {
@@ -798,21 +942,27 @@
         renderChart();
         chartKey = key;
       }
-      $('warning').hidden = ok && !$('usb-status').dataset.error;
+      $('warning').hidden = offline || ok && !$('usb-status').dataset.error;
     } finally {
       lastRefresh = Date.now();
       clearTimeout(timeout);
       for (const button of buttons) button.disabled = false;
       busy = false;
-      $('clear-usb').hidden = !clearToken;
-      $('clear-usb').disabled = false;
+      $('deletion').hidden = $('clear-usb').hidden = !clearToken;
+      $('reconnect').disabled = false;
+      $('clear-usb').disabled = offline;
       $('refresh').disabled = canRetry && $('refresh').dataset.active === 'true';
     }
   }
   $('refresh').addEventListener('click', retry);
   setInterval(watchCollector, 2000);
   $('csv').ontoggle = () => { if ($('csv').open) refresh(); };
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) {
+      if (offline) watchCollector();
+      else refresh();
+    }
+  });
   let lastRefresh = 0;
   setInterval(() => {
     const interval = ['week','month','year'].includes(range) && !$('csv').open ? 60000 : 15000;

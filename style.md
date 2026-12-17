@@ -47,17 +47,17 @@ Maximum content width 1120px, centered. Spacing: 4, 8, 12, 16, 20, 24 and 32px. 
 - The red temperature axis adapts to visible extrema with a minimum 0.8 °C span. The blue relative humidity axis includes 10–50% and expands to the next outer multiple of ten on either side. Use the same humidity bounds in CSV charts. Do not clamp readings.
 - Show a compact amber note for USB humidity at or below 11%. Keep the status visible during searches and reads. Wrap the German controls on narrow screens, preserving the 44 px touch targets.
 
-- Place the language selector inside the Settings dialog. Use a white background, 1 px line border, 6 px radius, 10 px horizontal inset, 44 px minimum height and a blue keyboard focus ring. Keep language names in their native forms.
+- Place the language selector in Settings. Use a white background, 1 px line border, 6 px radius, 10 px horizontal inset, 44 px minimum height and a blue keyboard focus ring. Keep language names in their native forms.
 - Preserve the full time axis. Mark compressed plots in the summary, keep the first and last readings and both channels' extrema per time bucket, and break paths across omitted gaps. Use short month/year ticks on annual views.
 
-## Automatic updates
+## Settings and click-only updates (1.0.11)
 
-The installed desktop places the update setting below appearance in Settings
-with a 16 px gap and 1 px line divider. Use a native 18 px checkbox with the
-existing blue accent and a 44 px label target. The 14 px semibold DE/EN label
-and 13 px muted version/status wrap naturally (4 px row, 16 px column gaps).
-Announce changes via a status region. Keep standalone and bridge views free
-of local installation controls.
+- The upper-right 46 px gear opens a full Settings view in place of the chart. Back to chart and Escape restore the dashboard and focus the gear. Keep only destructive confirmation modal.
+- Use one 14 px radius instrument panel with a 24 px title on the plot wash. Divide sections by 1 px rules. Give 18 px section headings 24% of the row and 14 px controls the remaining width, with 20 px gaps and 20 × 24 px padding. Stack sections below 901 px, then stack update actions below 601 px. Keep deletion in a separate paper row.
+- A 9 px blue dot and a USB-wash notice above the chart identify a new version. Use 12 × 20 px notice padding, a 4 px left rule, a 16 px semibold status, a restart explanation and a blue action with panel-colored type. Show failures in warning ink on panel. Announce progress politely. The installed notice has a dismiss button.
+- Use a native checkbox with switch semantics, a 40 × 24 px muted or blue track, a 16 px panel-colored thumb and a 44 px label target; restore the native control in forced colors. Keep update controls out of standalone and bridge views.
+
+- When the local server stops responding, place a single alert between the header and both views. Reuse the failure notice (panel, warning ink, 4 px rule, 12 × 20 px padding, 6 px corners), with a blue 44 px reconnect action that stacks below 601 px. Dim unavailable range, zoom and export controls to 60% opacity. Keep the last chart inspectable; do not use a blocking overlay or imply a USB fault. Keep settings drafts and keyboard focus intact on background retries.
 
 ## Windows launcher feedback
 
@@ -69,4 +69,4 @@ shortcuts and taskbar. Do not cover the dashboard with a custom splash screen.
 Use the existing Segoe UI stack, 44 px controls, 6 px control corners and 6–20 px wrapping gaps. The selected time is a 17 px tabular readout (14 px on small screens) with its meaning above it. Keep USB timing evidence collapsed. Use local clock boundaries and leave gaps empty. Dark mode uses #0e1926 paper, #162536 panels, #eef5ff text, #b3c5d6 secondary text, #405569 lines, #ff9097 temperature, #83caff humidity and #91e2d3 status. Keep the original red icon.
 
 ## Dashboard 1.0.9
-The 46 px gear opens a native dialog up to 32 rem wide with a sticky header, 14 px radius, panel background, 54% navy backdrop and 44 px minimum targets. A blue dot signals a staged update. Separate preferences, read-only reset guidance and the destructive PC action. The 14 px interval label belongs above the chart. The moving cursor time uses 14 px semibold ink within a 42 px top gutter and stays inside the plot. Preserve the upper-right picker and keyboard equivalents.
+The 14 px interval label belongs above the chart. The moving cursor time uses 14 px semibold ink within a 42 px top gutter and stays inside the plot. Preserve the upper-right picker and keyboard equivalents.

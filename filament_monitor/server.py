@@ -8,10 +8,12 @@ import threading
 import socket
 from socketserver import TCPServer
 import sqlite3
+import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
+from . import diagnostics
 from .history import export_rows, window
 from .storage import Store, validate_kind, validate_limit
 
@@ -22,6 +24,8 @@ def make_server(store: Store, *, host="127.0.0.1", port=8766, web_root=None, col
     root = Path(web_root or Path(__file__).resolve().parent.parent / "web").resolve()
 
     mutation = threading.Lock()
+    closing = threading.Event()
+    session = secrets.token_hex(12) if collection else None
     token = secrets.token_urlsafe(32) if callable(getattr(collection, "clear", None)) else None
 
     class Handler(BaseHTTPRequestHandler):
@@ -75,7 +79,8 @@ def make_server(store: Store, *, host="127.0.0.1", port=8766, web_root=None, col
                 self.json(400, {"error": str(exc)})
             except OSError:
                 self.json(500, {"error": "local file unavailable"})
-            except sqlite3.Error:
+            except sqlite3.Error as exc:
+                diagnostics.error("request_error", exc)
                 self.json(500, {"error": "local database unavailable"})
 
         def api(self, path, query):
@@ -115,6 +120,7 @@ def make_server(store: Store, *, host="127.0.0.1", port=8766, web_root=None, col
                                "label_model": "FreeTec NC7004-675",
                                "acquisition_verified": False},
                     "collection": collection.status if collection else None,
+                    **({"desktop_session": session} if session and not self.headers.get("X-FreeTec-Bridge") else {}),
                     **({"updates": updates.status} if updates and not self.headers.get("X-FreeTec-Bridge") else {}),
                     "awaiting_reset": store.awaiting_reset(),
                     **({"clear_token": token} if token and not self.headers.get("X-FreeTec-Bridge") else {}),
@@ -160,8 +166,9 @@ def make_server(store: Store, *, host="127.0.0.1", port=8766, web_root=None, col
             nonlocal token
             retry = self.path == "/api/retry-usb" and callable(getattr(collection, "retry", None))
             setting = updates is not None and self.path in ("/api/updates/on", "/api/updates/off")
+            install = updates is not None and self.path == "/api/updates/install"
             if (self.command != "POST" or not token or self.headers.get("X-FreeTec-Bridge")
-                    or not (retry or setting or self.path == "/api/clear-usb")):
+                    or not (retry or setting or install or self.path == "/api/clear-usb")):
                 self.json(405, {"error": "read-only API"})
                 return
             host = self.headers.get("Host")
@@ -180,21 +187,35 @@ def make_server(store: Store, *, host="127.0.0.1", port=8766, web_root=None, col
                     raise ValueError
                 data = self.rfile.read(size)
                 expected = {"action": "retry"} if retry else {"confirm": "CLEAR USB HISTORY"}
+                if install:
+                    expected = {"action": "install"}
                 if setting:
                     expected = {"updates": self.path.rsplit("/", 1)[1]}
                 if len(data) != size or json.loads(data) != expected:
                     raise ValueError
             except (ValueError, OSError):
-                self.json(400, {"error": "Explicit USB history confirmation required."})
+                self.json(400, {"error": "Explicit action required."})
                 return
             with mutation:
+                if closing.is_set():
+                    self.json(409, {"error": "Closing."})
+                    return
                 supplied = self.headers.get("X-FreeTec-Token", "")
                 if not supplied.isascii() or not secrets.compare_digest(supplied, token):
                     self.json(403, {"error": "Refresh the app and confirm again."})
                     return
+                if updates and updates.status["state"] == "installing":
+                    self.json(409, {"error": "Installation in progress."})
+                    return
+                if install:
+                    accepted = updates.request_install()
+                    self.json(202 if accepted else 409, updates.status)
+                    return
                 if setting:
                     try:
-                        updates.set_enabled(expected["updates"] == "on")
+                        if updates.set_enabled(expected["updates"] == "on") is False:
+                            self.json(409, updates.status)
+                            return
                         self.json(200, updates.status)
                     except OSError:
                         self.json(500, {"error": "Could not save setting."})
@@ -220,6 +241,14 @@ def make_server(store: Store, *, host="127.0.0.1", port=8766, web_root=None, col
         do_OPTIONS = do_POST
 
     class LoopbackServer(ThreadingHTTPServer):
+        def handle_error(self, request, client_address):
+            diagnostics.error("request_error", sys.exception())
+
+        def drain_writes(self):
+            # Finish an accepted archive mutation before handing off to setup.
+            with mutation:
+                closing.set()
+
         def server_bind(self):
             if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
                 self.allow_reuse_address = False

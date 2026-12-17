@@ -35,8 +35,12 @@ $changes = $changes.Replace('](docs/', "]($raw/docs/")
 $product = if ([version]$Version -lt [version]'1.0.5') { 'FreeTec Monitor' } else { 'Temperatursensor' }
 $installer = "$($product.Replace(' ', '-'))-$Version-x64-Setup.exe"
 $setup = Join-Path $AssetDirectory $installer
-$update = if ([version]$Version -gt [version]'1.0.6') {
-    'On 1.0.6 or later with automatic updates enabled, close the app normally once the update is ready. The updater verifies the separate **.exe.sig** signature. Earlier versions need manual installation.'
+$update = if ([version]$Version -ge [version]'1.0.11') {
+    'In 1.0.11 and later, open **Settings** and select **Check & install** or **Update now**. The app verifies the separate **.exe.sig** signature before installing and reopens afterward.' +
+    "`n`n" +
+    'Upgrading from 1.0.6–1.0.9 with automatic updates enabled? The old app can still download this upgrade automatically. Close it when the update is ready, wait for installation to finish and reopen it. Otherwise, use the Setup EXE above for first installs and manual upgrades.'
+} elseif ([version]$Version -gt [version]'1.0.6') {
+    'If your installed version is at least 1.0.6 and automatic updates are enabled, close the app normally once the update is ready. The updater verifies the separate **.exe.sig** signature. Earlier versions need manual installation.'
 } else {
     'Use the Setup EXE above for first installs and manual upgrades, not the source archives.'
 }

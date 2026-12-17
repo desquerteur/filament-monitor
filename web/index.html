@@ -16,12 +16,36 @@
         <img src="/logo.svg" width="60" height="60" alt="">
         <div><p class="eyebrow">FreeTec NC7004 · USB</p><h1>Temperatursensor</h1></div>
       </div>
-      <div class="controls"><div><strong id="collector" role="status">USB-Gerät wird gesucht …</strong>
+      <div class="controls" id="chart-controls"><div><strong id="collector" role="status">USB-Gerät wird gesucht …</strong>
         </div>
         <button id="refresh" type="button" title="Gespeicherte Messwerte aktualisieren">Aktualisieren</button>
-        <button type="button" id="settings-open" aria-haspopup="dialog" aria-controls="settings" title="Einstellungen" aria-label="Einstellungen"><span aria-hidden="true">⚙︎</span><span id="ready" hidden></span></button>
+        <button type="button" id="settings-open" aria-controls="settings" title="Einstellungen" aria-label="Einstellungen"><span aria-hidden="true">⚙︎</span><span id="ready" hidden></span></button>
       </div>
+      <button id="settings-close" type="button" aria-controls="dashboard" hidden><span aria-hidden="true">←</span> Zurück zum Diagramm</button>
     </header>
+    <p id="recovery-status" class="sr-only" role="status"></p>
+    <aside class="notice failed" id="offline" hidden>
+      <div role="alert">
+        <strong>Der lokale Server antwortet nicht.</strong>
+        <p id="reconnect-hint">Die App versucht automatisch, die Verbindung wiederherzustellen. Angezeigte Werte können veraltet sein.</p>
+        <p id="shortcut">Bleibt diese Meldung stehen, öffne „Temperatursensor“ erneut über die Windows-Verknüpfung.</p>
+      </div>
+      <button id="reconnect" type="button" aria-describedby="reconnect-hint">Jetzt verbinden</button>
+    </aside>
+    <aside class="notice" id="installed" hidden>
+      <div role="status"><strong id="installed-title"></strong>
+        <p>Updates starten jetzt nur auf Klick. Über das Zahnrad öffnest du die neuen Einstellungen.</p>
+      </div>
+      <button id="dismiss" type="button">Schließen</button>
+    </aside>
+    <div id="dashboard">
+    <aside class="notice" id="update-notice" hidden>
+      <div role="status"><strong id="notice-title"></strong>
+        <p id="notice-hint">Das Update wird geprüft und installiert. Die App startet danach neu.</p>
+      </div>
+      <button type="button" id="dismiss-current" hidden>Schließen</button>
+      <button type="button" id="update-now" aria-describedby="notice-hint"></button>
+    </aside>
     <aside id="pending" class="hardware-notice" hidden>
       <strong>Warten auf Speicherseite 1</strong>
       <p>Der Import pausiert, damit alte Messwerte nicht wieder im Archiv landen. Nach dem Zurücksetzen das Gerät erneut per USB verbinden. Hier steht, <a href="#reset-help">wie du den Gerätespeicher löschst</a>.</p>
@@ -72,57 +96,6 @@
       </div>
       <a id="catchup-link" href="#catchup" hidden></a>
     </section>
-    <dialog id="settings" aria-labelledby="settings-title">
-      <div class="settings-head">
-        <h2 id="settings-title">Einstellungen</h2>
-        <button type="button" id="settings-close" aria-label="Schließen" autofocus>×</button>
-      </div>
-      <div class="preferences">
-        <label for="language">Sprache</label>
-        <select id="language" aria-label="Sprache">
-          <option value="de" lang="de">Deutsch</option>
-          <option value="en" lang="en">English</option>
-        </select>
-        <span>Darstellung</span>
-        <button type="button" id="theme" aria-pressed="false">Dunkel</button>
-      </div>
-    <section id="updates" hidden>
-      <label><input id="auto-update" type="checkbox"> <span>Automatische App-Updates</span></label>
-      <p id="update-state" role="status"></p>
-      <p>Nur App-Updates mit gültiger Signatur werden beim Schließen installiert. Messwerte bleiben auf diesem PC.</p>
-    </section>
-    <details class="fold" id="offsets">
-      <summary>Anzeigekorrektur</summary>
-      <p>Nur für das USB-Diagramm und seine Statistik. Originale, CSV und Gerät bleiben unverändert.</p>
-      <form id="correction">
-        <label>Temperatur (°C) <input id="dt" required type="number" step="0.1" min="-10" max="10" value="0"></label>
-        <label>Feuchte (Prozentpunkte) <input id="dh" required type="number" step="0.1" min="-20" max="20" value="0"></label>
-        <button type="submit">Übernehmen</button>
-        <button type="button" id="zero">Auf null setzen</button>
-      </form>
-    </details>
-    <div class="history-tools">
-      <details id="reset-help">
-        <summary>Gerätespeicher löschen</summary>
-        <p><strong>Dabei gehen alle Aufzeichnungen auf dem Gerät verloren.</strong> USB-Kabel abziehen und Batterie entfernen. Beim Wiedereinsetzen der Batterie <strong>SET</strong> gedrückt halten. Danach das USB-Kabel wieder anschließen.</p>
-        <a href="https://www.free-tec.de/USB-Temperatur-REF-70043-919.shtml" target="_blank" rel="noopener noreferrer">FreeTec-Hilfe zum Zurücksetzen · 2. März 2010</a>
-      </details>
-      <button id="clear-usb" type="button" aria-haspopup="dialog" hidden>USB-Verlauf auf dem PC löschen …</button>
-    </div>
-    <p id="clear-result" role="status"></p>
-    </dialog>
-    <dialog id="clear-dialog" aria-labelledby="clear-title" aria-describedby="clear-description">
-      <h2 id="clear-title">USB-Verlauf auf diesem PC löschen?</h2>
-      <div id="clear-description">
-        <p>Damit löschst du <strong>alle USB-Aufzeichnungen</strong> aus der Datenbank dieser App, nicht nur den gewählten Zeitraum. Das lässt sich nicht rückgängig machen.</p>
-        <p>Gerätespeicher, importierte CSV-Messwerte, exportierte Dateien und Rohdatensicherungen bleiben erhalten.</p>
-      </div>
-      <p id="clear-error" role="alert"></p>
-      <div class="dialog-actions">
-        <button id="cancel-clear" type="button" autofocus>Abbrechen</button>
-        <button id="confirm-clear" type="button">PC-Verlauf löschen</button>
-      </div>
-    </dialog>
     <details id="catchup" class="fold" hidden>
       <summary>Weitere Speicherseiten der letzten USB-Abfrage</summary>
       <p class="usb-context">Diese Messwerte wurden zusammen ausgelesen. Wenn das Messintervall zur Lücke passt, zeigt der Verlauf geschätzte Messzeiten.</p>
@@ -211,6 +184,79 @@
     </details>
     <footer class="page-footer"><p>Lokal gespeichert · USB-Daten und CSV-Archiv</p><p>„Geschätzt“ beruht auf dem Messintervall und den USB-Abfragen vor und nach einer Lücke. „PC“ steht für das erste Auslesen, nicht den Messzeitpunkt. Manche Lücken lassen sich nicht rekonstruieren.</p></footer>
 
+    </div>
+    <section id="settings" class="instrument" aria-labelledby="settings-title" hidden>
+      <h2 id="settings-title" tabindex="-1">Einstellungen</h2>
+      <section>
+        <h3>Allgemein</h3>
+        <div class="preferences">
+          <label for="language">Sprache</label>
+          <select id="language" aria-label="Sprache">
+            <option value="de" lang="de">Deutsch</option>
+            <option value="en" lang="en">English</option>
+          </select>
+          <span>Darstellung</span>
+          <button type="button" id="theme" aria-pressed="false">Dunkel</button>
+        </div>
+      </section>
+      <section id="updates" hidden>
+        <div><h3>Updates</h3><p id="version"></p></div>
+        <div>
+          <div class="update-row">
+            <div>
+              <strong id="update-state" role="status"></strong>
+              <p id="update-hint">Ein Klick sucht nach einer neuen Version. Wenn eine verfügbar ist, prüft die App die Signatur, installiert das Update und startet neu.</p>
+            </div>
+            <button type="button" id="update-install" aria-describedby="update-hint"></button>
+          </div>
+          <label><input id="notifications" type="checkbox" role="switch" aria-describedby="notification-hint"> Update-Hinweise</label>
+          <p id="notification-hint">Im Hintergrund nur die Versionsnummer prüfen. Kein automatischer Download.</p>
+          <p id="notification-error" role="alert"></p>
+        </div>
+      </section>
+      <section id="offsets">
+        <h3>Anzeigekorrektur</h3>
+        <div>
+          <p>Nur für das USB-Diagramm und seine Statistik. Originale, CSV und Gerät bleiben unverändert.</p>
+          <form id="correction">
+            <label>Temperatur (°C) <input id="dt" required type="number" step="0.1" min="-10" max="10" value="0"></label>
+            <label>Feuchte (Prozentpunkte) <input id="dh" required type="number" step="0.1" min="-20" max="20" value="0"></label>
+            <button type="submit">Übernehmen</button>
+            <button type="button" id="zero">Auf null setzen</button>
+          </form>
+          <p id="offset-result" role="status"></p>
+        </div>
+      </section>
+      <section>
+        <h3>Daten und Gerät</h3>
+        <div class="history-tools">
+          <details id="reset-help">
+            <summary>Gerätespeicher löschen</summary>
+            <p><strong>Dabei gehen alle Aufzeichnungen auf dem Gerät verloren.</strong> USB-Kabel abziehen und Batterie entfernen. Beim Wiedereinsetzen der Batterie <strong>SET</strong> gedrückt halten. Danach das USB-Kabel wieder anschließen.</p>
+            <a href="https://www.free-tec.de/USB-Temperatur-REF-70043-919.shtml" target="_blank" rel="noopener noreferrer">FreeTec-Hilfe zum Zurücksetzen · 2. März 2010</a>
+          </details>
+        </div>
+      </section>
+      <section id="deletion" hidden>
+        <h3>PC-Archiv</h3>
+        <div>
+          <button id="clear-usb" type="button" aria-haspopup="dialog" hidden>USB-Verlauf auf dem PC löschen …</button>
+          <p id="clear-result" role="status"></p>
+        </div>
+      </section>
+    </section>
+    <dialog id="clear-dialog" aria-labelledby="clear-title" aria-describedby="clear-description">
+      <h2 id="clear-title">USB-Verlauf auf diesem PC löschen?</h2>
+      <div id="clear-description">
+        <p>Damit löschst du <strong>alle USB-Aufzeichnungen</strong> aus der Datenbank dieser App, nicht nur den gewählten Zeitraum. Das lässt sich nicht rückgängig machen.</p>
+        <p>Gerätespeicher, importierte CSV-Messwerte, exportierte Dateien und Rohdatensicherungen bleiben erhalten.</p>
+      </div>
+      <p id="clear-error" role="alert"></p>
+      <div class="dialog-actions">
+        <button id="cancel-clear" type="button" autofocus>Abbrechen</button>
+        <button id="confirm-clear" type="button">PC-Verlauf löschen</button>
+      </div>
+    </dialog>
     <noscript><p class="hardware-notice">Für die Anzeige der Messwerte ist JavaScript erforderlich.</p></noscript>
   </main>
 </body>

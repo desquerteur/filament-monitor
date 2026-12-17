@@ -2,7 +2,26 @@
 
 [Download the latest Windows release](https://github.com/desquerteur/filament-monitor/releases/latest) · [All releases](https://github.com/desquerteur/filament-monitor/releases)
 
-FreeTec Monitor became Temperatursensor in 1.0.5. Versions 1.0.2–1.0.4 were internal builds, not public releases.
+FreeTec Monitor became Temperatursensor in 1.0.5. Versions 1.0.2–1.0.4 and 1.0.10 were internal builds, not public releases.
+
+## 1.0.11 · Server recovery, one-click updates and Settings · 2026-12-17
+
+The dashboard reconnects when the local server returns. Updates start only when you click.
+
+### Fixed
+
+- A single missed window check no longer shuts down the local server. The launcher can recover once after an unexpected backend exit and reuse the existing window.
+- If the connection drops, the chart keeps the last readings visible. Retry from the window or reopen the Windows shortcut. A small local diagnostic log records lifecycle events without measurements.
+
+### Changed
+
+- Select the gear at the top right to open **Settings**. Change language, appearance and display offsets, manage updates or find the logger instructions. Deleting PC history still requires separate confirmation.
+- Select **Check & install** once. If a newer stable version exists, the app downloads and verifies it, waits for active USB work to finish, installs it and reopens. Your readings and logger settings stay intact.
+
+### Added
+
+- A notice shows the available version and an **Update now** button. Background checks read release information only. If you previously disabled automatic updates, these notifications stay off until you enable them.
+- After an update, the app reports the installed version once. If an update fails, it reports the error instead.
 
 ## 1.0.9 · Wheel zoom and a single settings panel · 2026-12-16
 

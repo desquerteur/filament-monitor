@@ -1,4 +1,5 @@
 // From the repo root: node tests/web_history.cjs [path-to-archived-sqlite3]
+// Use --updates or --recovery for update and outage checks on the synthetic day archive.
 // Set FREETEC_TEST_PYTHON to the installed runtime to verify the packaged UI.
 // Requires Playwright Chromium and Python. An optional archive is copied and
 // used for read-only range checks instead of the synthetic deletion test.
@@ -42,11 +43,19 @@ with tempfile.TemporaryDirectory() as folder:
     # Never start the poller or connect to a real logger.
     poller = Poller()
     poller.status = {'state':'waiting', 'message':'No unique matching FreeTec USB logger was available.'}
-    with make_server(store, port=0, collection=None if sys.argv[1] else poller) as http:
-        threading.Thread(target=http.serve_forever, daemon=True).start()
-        print(http.server_port, int(now.timestamp()*1000), flush=True)
-        sys.stdin.readline()
-        http.shutdown()
+    port = 0
+    while True:
+        with make_server(store, port=port, collection=None if sys.argv[1] else poller) as http:
+            threading.Thread(target=http.serve_forever, daemon=True).start()
+            port = http.server_port
+            print(port, int(now.timestamp()*1000), flush=True)
+            command = sys.stdin.readline().strip()
+            http.shutdown()
+        if command != 'stop' or sys.argv[1] != '--day':
+            break
+        print('stopped', flush=True)
+        if sys.stdin.readline().strip() != 'start':
+            break
 `;
 
 async function check(browser, url, now, archived) {
@@ -89,20 +98,21 @@ async function check(browser, url, now, archived) {
     assert.deepEqual(await ticks(), ['10,0','20,0','30,0','40,0','50,0']);
     assert.match(await page.textContent('#paired-temp'), /,./);
     // Zoom requests a new window, and display adjustments never enter USB CSV.
+    const raw = await page.textContent('#paired-temp');
     assert.equal(await page.isVisible('#language'), false);
     await page.click('#settings-open');
     await page.selectOption('#language','en');
-    await page.waitForSelector('html[lang=en] #settings[open]');
+    await page.waitForSelector('html[lang=en] #settings:not([hidden])');
     assert.equal(await page.textContent('#settings-title'),'Settings');
     await page.selectOption('#language','de');
-    await page.waitForSelector('html[lang=de] #settings[open]');
-    await page.waitForSelector('#refresh:enabled');
+    await page.waitForSelector('html[lang=de] #settings:not([hidden])');
+    await page.waitForSelector('#refresh:enabled', {state:'attached'});
     await page.click('#theme');
-    await page.locator('#offsets summary').click();
-    const raw = await page.textContent('#paired-temp');
     await page.fill('#dt','1.5');
     await page.fill('#dh','-2');
     await page.click('#correction [type=submit]');
+    await page.click('#settings-close');
+    await page.waitForFunction(value => document.querySelector('#paired-temp').textContent !== value, raw);
     assert.notEqual(await page.textContent('#paired-temp'),raw);
     await page.reload();
     await page.waitForSelector('#refresh:enabled');
@@ -140,12 +150,12 @@ async function check(browser, url, now, archived) {
     await page.waitForSelector('#refresh:enabled');
     assert.equal(await exportUrl(),before);
     await page.click('#settings-open');
-    await page.locator('#offsets summary').click();
     await page.click('#zero');
-    assert.equal(await page.textContent('#paired-temp'),raw);
-    assert.equal(await csv(),original);
     await page.click('#theme');
     await page.keyboard.press('Escape');
+    await page.waitForFunction(value => document.querySelector('#paired-temp').textContent === value, raw);
+    assert.equal(await page.textContent('#paired-temp'),raw);
+    assert.equal(await csv(),original);
     const retry = page.waitForResponse('**/api/retry-usb');
     await page.click('#refresh');
     assert.equal((await retry).status(), 202);
@@ -268,7 +278,7 @@ async function check(browser, url, now, archived) {
     assert.match(await page.textContent('#clear-error'), /USB-Abfrage läuft/);
     await page.click('#confirm-clear');
     await page.waitForSelector('#clear-result:not(:empty)');
-    await page.waitForSelector('#refresh:enabled');
+    await page.waitForSelector('#refresh:enabled', {state:'attached'});
     assert.equal(posts, 2);
     assert.equal((await read('/api/usb-snapshot')).snapshot, null);
     assert.equal((await read('/api/stats?kind=live')).count, 1);
@@ -281,9 +291,9 @@ async function check(browser, url, now, archived) {
     await page.click('#confirm-clear');
     assert.equal((await response).status(), 200);
     await page.waitForSelector('#clear-dialog', {state:'hidden'});
-    await page.waitForSelector('#refresh:enabled');
+    await page.waitForSelector('#refresh:enabled', {state:'attached'});
     await page.click('#settings-close');
-    await page.route('**/api/status', route => route.fulfill({json:{awaiting_reset:true}}));
+    await page.route('**/api/status', route => route.fulfill({json:{mode:'local-only',device:{label_model:'FreeTec NC7004-675'},awaiting_reset:true}}));
     await page.click('#refresh');
     await page.waitForSelector('#pending');
     await page.waitForSelector('#refresh:enabled');
@@ -297,16 +307,29 @@ async function check(browser, url, now, archived) {
 }
 
 (async () => {
-  const archive = process.argv[2] || '';
+  const updates = process.argv[2] === '--updates';
+  const recovery = process.argv[2] === '--recovery';
+  const archive = updates || recovery ? '--day' : process.argv[2] || '';
   const child = spawn(process.env.FREETEC_TEST_PYTHON || 'python', ['-c', server, archive], {stdio:['pipe','pipe','inherit']});
   const lines = createInterface({input:child.stdout});
   let browser;
   try {
-    const {value} = await lines[Symbol.asyncIterator]().next();
+    const output = lines[Symbol.asyncIterator]();
+    const {value} = await output.next();
     assert.ok(value, 'Temporary server did not start');
     const [port, now] = value.split(' ').map(Number);
     browser = await chromium.launch();
-    await check(browser, 'http://127.0.0.1:' + port, now, !!archive);
+    assert.notEqual(port, 8766);
+    const url = 'http://127.0.0.1:' + port;
+    if (recovery) {
+      await require('./web_recovery.cjs')(browser, url, now, async command => {
+        child.stdin.write(command + '\n');
+        assert.equal((await output.next()).value, command === 'stop' ? 'stopped' : value);
+      });
+    } else {
+      const run = updates ? require('./web_updates.cjs') : check;
+      await run(browser, url, now, !!archive);
+    }
   } finally {
     child.stdin.end();
     await browser?.close();

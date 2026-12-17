@@ -8,7 +8,7 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 from urllib.request import urlopen
 
-from filament_monitor.desktop import Poller
+from filament_monitor.desktop import Poller, serve
 from filament_monitor.device_capture import CaptureError, collector_lock
 from filament_monitor.server import make_server
 from filament_monitor.storage import Store
@@ -112,3 +112,11 @@ class DesktopTests(unittest.TestCase):
                 finally:
                     server.shutdown()
                     thread.join()
+
+    def test_request_loop_retries_after_accept_error(self):
+        stop, server = Mock(), Mock()
+        stop.is_set.side_effect = [False, False, True]
+        stop.wait.return_value = False
+        server.handle_request.side_effect = [OSError(), None]
+        serve(server, stop)
+        self.assertEqual(server.handle_request.call_count, 2)

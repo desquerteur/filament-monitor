@@ -2,14 +2,15 @@
 
 ## Install or update
 
-Use the **x64 Setup EXE** and matching `.sha256` file from the same authorized
+Already running 1.0.11 or later? Use [Settings to update](#app-updates).
+For a first install or a manual upgrade, use the **x64 Setup EXE** and matching `.sha256` file from the same authorized
 release, not a source archive. Setup has no Authenticode certificate. Verify the SHA-256
 against the trusted release before running it. Do not disable Windows security
 checks. The target is Windows 10/11 x64 with Chrome or Edge already installed.
 There is no system Python, Git, driver installer or network requirement for setup.
 
 1. Close the monitor and stop any separate command-line collector.
-2. Run `Temperatursensor-1.0.9-x64-Setup.exe` as the current user. Setup places
+2. Run `Temperatursensor-1.0.11-x64-Setup.exe` as the current user. Setup places
    the program in `%LOCALAPPDATA%\Programs\FreeTec Monitor`.
 3. Open **Temperatursensor** from the Start menu or desktop. The app uses
    a separate browser profile and a local dashboard on port 8766. Opening
@@ -21,7 +22,7 @@ There is no system Python, Git, driver installer or network requirement for setu
 For silent installation in PowerShell, from the download directory:
 
 ```powershell
-$file = '.\Temperatursensor-1.0.9-x64-Setup.exe'
+$file = '.\Temperatursensor-1.0.11-x64-Setup.exe'
 $expected = (Get-Content "$file.sha256" -Raw).Split(' ')[0]
 if ((Get-FileHash $file -Algorithm SHA256).Hash -ne $expected) { throw 'Checksum mismatch.' }
 $p = Start-Process $file -ArgumentList '/S' -Wait -PassThru
@@ -44,28 +45,65 @@ The program never terminates other browsers or resets their profiles.
 No DNS lookup is needed to bind the loopback dashboard. An update check can
 still wait for a network connection independently of the USB reader.
 
-## Automatic app updates
+### If the local server is unavailable
 
-Versions up to 1.0.5 require one manual upgrade. Starting with 1.0.6, the installed
-Windows app checks the public GitHub Releases API at launch and every 24 hours
-while open until an update is ready. This is on by default. GitHub receives the
-usual network request (including IP address), not measurements, device IDs or
-credentials. The app keeps collecting offline. A failed check is retried at
-the next launch or daily check. No background service runs between sessions.
+A lost connection to the local dashboard is not an internet outage or a USB
+disconnect. Reconnect from the window or open the Windows shortcut again.
+The launcher remains with the desktop session to restart an unexpectedly
+terminated backend once. It does not run at login or survive a normal close.
+If another app holds port 8766, close that app before trying again. See
+[local diagnostics](diagnostics.md) if the problem persists.
 
-In **Settings** (gear icon; dashboard footer in 1.0.6–1.0.8), **Automatic app updates** / **Automatische
-App-Updates** shows the installed version and status. Turn it off to cancel
-a staged update and stop checking; turning it on starts a check immediately.
-An in-flight request may finish but cannot schedule installation after cancellation.
-For an offline first launch, create an empty file named `updates.disabled` in
-`%LOCALAPPDATA%\FilamentMonitor` before starting the app. Source checkouts,
-CLI servers and bridge clients do not control or run updates.
+## App updates
 
-When a version is ready, close the window normally. The app finishes any active
-USB read before handing off to setup. Allow setup to finish before reopening.
-If you close during download, the next launch checks again. A failed installation
-can require a manual reinstall from the release page. There is no automatic
-rollback. Leave the measurements folder intact. No firmware is changed.
+### Update from the installed app (1.0.11 and later)
+
+1. Select the gear at the top right to open **Settings**. Check the installed
+   version under updates.
+2. Select **Check & install** once, or **Update now** if a notice shows a
+   newer version. Both buttons check GitHub for the latest stable release.
+   If your app is current, it stays open. Otherwise this click also authorizes
+   the download and installation. There is no second confirmation.
+3. Leave the app open. It downloads Setup and the detached signature, verifies
+   them, then waits for active USB reads and archive writes to finish. The
+   app closes, the helper verifies Setup again and the app reopens after
+   installation. A one-time notice shows the installed version.
+
+Closing the window without requesting an update does not install anything.
+Updates leave the readings archive and logger firmware alone. Source
+checkouts, CLI servers and bridge clients do not run the in-app updater.
+
+### Control notifications
+
+With **Update notifications** on, the app checks GitHub at startup and
+every 24 hours while the app is open. An available version is announced
+in the app. These checks do not download Setup or its signature. Turn the
+switch off to stop background checks; the update button still works.
+
+Notifications default to on unless you previously disabled automatic updates.
+To suppress checks before first launch, create an empty `updates.disabled`
+file in `%LOCALAPPDATA%\FilamentMonitor`. GitHub receives the usual network
+request (including IP address), not measurements, device IDs or credentials.
+The app keeps collecting offline. No background service runs between sessions.
+
+### Upgrade from an older release
+
+- **1.0.6–1.0.9:** If automatic updates are enabled, the old app can still
+  download this upgrade and install it on normal exit. Close it once the
+  update is ready, wait for setup to finish and reopen it yourself. To
+  upgrade manually instead, turn off automatic updates in the old app
+  before closing it. The switch is under the gear in 1.0.9 and in the
+  dashboard footer in 1.0.6–1.0.8.
+- **1.0.5 or earlier, or automatic updates off:** Follow the
+  [manual installation steps](#install-or-update).
+
+### If an update fails
+
+Check the error in the app. If you were offline, reconnect and select
+**Retry update**. If the app does not reopen, start it from the Start menu and
+check the installed version. If installation still fails, use the verified
+Setup EXE from the release page to reinstall. There is no automatic
+rollback. Leave the measurements folder intact.
 
 ## Uninstall and retained data
 
@@ -121,7 +159,7 @@ derives VERSION from the project version, signs the finished installer using
 a non-exportable current-user Windows CNG key and verifies the result before
 publication. Publish Setup EXE, .exe.sha256 and .exe.sig together on a stable
 GitHub release tagged vMAJOR.MINOR.PATCH. Never publish an unsigned rebuild
-as an automatic update. If the key is lost, distributing a replacement trust
+as an in-app update. If the key is lost, distributing a replacement trust
 anchor requires a manual installation. A normal contributor build needs no key.
 
 The first build downloads the [CPython 3.14.11 embeddable x64 distribution](https://www.python.org/downloads/release/python-31411/)
