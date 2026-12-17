@@ -1,6 +1,7 @@
 """Window-scoped Temperatursensor. No service, scheduled task or startup entry."""
 import ctypes
 import os
+import secrets
 import subprocess
 import threading
 import time
@@ -16,6 +17,12 @@ from .updates import installed
 
 class Poller:
     def __init__(self):
+        # Only the launched page can extend the window-discovery grace period.
+        label = os.environ.pop("TEMPERATURSENSOR_WINDOW", "")
+        self.window_id = (label if len(label) == 24 and all(c in "0123456789abcdef" for c in label)
+                          else secrets.token_hex(12))
+        self.window_seen = threading.Event()
+        self.window_claimed = threading.Event()
         self.status = {"state": "checking"}
         self.stop = threading.Event()
         self.gate = threading.Lock()
@@ -109,25 +116,34 @@ def acknowledge():
 
 def notice(message):
     acknowledge()
-    ctypes.windll.user32.MessageBoxW(None, message, "Temperatursensor", 0x50030)
+    ctypes.windll.user32.MessageBoxW(None, message + "\n\n%LOCALAPPDATA%\\FilamentMonitor\\diagnostics.log", "Temperatursensor", 0x50030)
 
 
-def app_window(pid=None):
+def app_window(launch=None):
     user = ctypes.windll.user32
     result = []
 
     @ctypes.WINFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_ssize_t)
     def visit(hwnd, _):
         handle = ctypes.c_void_p(hwnd)
-        owner = ctypes.c_ulong()
-        user.GetWindowThreadProcessId(handle, ctypes.byref(owner))
-        ours = owner.value == pid if pid is not None else user.GetPropW(handle, WINDOW_MARK)
-        if ours and user.IsWindowVisible(handle):
-            name = ctypes.create_unicode_buffer(128)
-            user.GetClassNameW(handle, name, len(name))
-            if name.value == "Chrome_WidgetWin_1":
-                result.append(handle)
-        return True
+        if not user.IsWindowVisible(handle):
+            return True
+        marked = user.GetPropW(handle, WINDOW_MARK)
+        if not marked and not launch:
+            return True
+        name = ctypes.create_unicode_buffer(128)
+        user.GetClassNameW(handle, name, len(name))
+        if name.value != "Chrome_WidgetWin_1":
+            return True
+        if not marked:
+            # Browser shortcuts can exit immediately and delegate to an existing
+            # process. A plain title or a process ID is not a window identity.
+            title = ctypes.create_unicode_buffer(256)
+            user.GetWindowTextW(handle, title, len(title))
+            if f"Temperatursensor [{launch}]" not in title.value:
+                return True
+        result.append(handle)
+        return False
 
     user.EnumWindows(visit, 0)
     return result[0] if result else None
@@ -253,8 +269,9 @@ def show_window(folder, activate, updates=None, poller=None):
     leftover = app_window()
     if leftover:
         diagnostics.record("window_reused")
+    launch = poller.window_id if poller else secrets.token_hex(12)
     child = None if leftover else subprocess.Popen([
-        str(browser), f"--user-data-dir={folder / 'WindowProfile'}", "--app=http://127.0.0.1:8766/",
+        str(browser), f"--user-data-dir={folder / 'WindowProfile'}", f"--app=http://127.0.0.1:8766/#launch-{launch}",
         "--no-first-run", "--no-default-browser-check", "--disable-background-mode",
         "--disable-sync", "--disable-extensions", "--window-size=1160,820",
     ], env=env)
@@ -267,7 +284,8 @@ def show_window(folder, activate, updates=None, poller=None):
     missing = 0
     close_timeout = None
     while True:
-        handle = app_window(child.pid if child else None)
+        watch_label = not branded or missing or (poller and not poller.window_claimed.is_set())
+        handle = app_window(launch if watch_label else None)
         if not handle and branded:
             # EnumWindows/visibility can miss a still-live HWND during resume.
             previous = ctypes.c_void_p(branded)
@@ -277,17 +295,28 @@ def show_window(folder, activate, updates=None, poller=None):
             if missing:
                 diagnostics.record("window_recovered")
                 missing = 0
+                if branded == handle.value and not ctypes.windll.user32.GetPropW(handle, WINDOW_MARK):
+                    branded = None
+                if poller and branded == handle.value:
+                    poller.window_claimed.set()
+            if poller:
+                poller.window_seen.clear()
             if branded != handle.value:
                 # The browser can replace its initial icon on navigation. Its favicon
                 # is the same ICO; set both native window sizes as well.
                 for kind, icon in icons:
                     ctypes.windll.user32.SendMessageTimeoutW(
                         handle, 0x0080, kind, icon, 2, 250, None)  # WM_SETICON
-                title = ctypes.create_unicode_buffer(128)
-                ctypes.windll.user32.GetWindowTextW(handle, title, len(title))
-                if title.value == "Temperatursensor":
-                    taskbar_identity(handle)
-                    ctypes.windll.user32.SetPropW(handle, WINDOW_MARK, 1)
+                marked = ctypes.windll.user32.SetPropW(handle, WINDOW_MARK, 1)
+                if marked or (poller and not leftover):
+                    # A blocked property write must not shut down a live page.
+                    # Keep matching its launch label; closing still requires the mark.
+                    if child and child.poll() is not None:
+                        diagnostics.record("window_delegated")
+                    if poller and marked:
+                        poller.window_claimed.set()
+                    if marked:
+                        taskbar_identity(handle)
                     branded = handle.value
                     opened = True
                     diagnostics.record("window_open")
@@ -299,6 +328,7 @@ def show_window(folder, activate, updates=None, poller=None):
                             "Fenster geöffnet. Bitte Temperatursensor über Alt+Tab auswählen.\n"
                             "Window opened. Select Temperatursensor with Alt+Tab.",)).start()
                 elif time.monotonic() > deadline:
+                    diagnostics.record("window_timeout")
                     break
             if opened and updates and updates.ready.is_set() and not handoff:
                 if closing_at is None:
@@ -308,7 +338,7 @@ def show_window(folder, activate, updates=None, poller=None):
                 if time.monotonic() >= closing_at and not poller.gate.locked():
                     if close_timeout is None:
                         close_timeout = time.monotonic() + 10
-                    # Only the dedicated, branded top-level window of this child.
+                    # Only the dedicated, marked top-level window, regardless of owner PID.
                     if handle.value == branded and ctypes.windll.user32.GetPropW(handle, WINDOW_MARK):
                         handoff = bool(ctypes.windll.user32.PostMessageW(handle, 0x0010, 0, 0))
             if close_timeout and time.monotonic() >= close_timeout:
@@ -326,10 +356,19 @@ def show_window(folder, activate, updates=None, poller=None):
             missing += 1
             if missing == 1:
                 diagnostics.record("window_missing")
-            if missing >= 8 or (child and child.poll() is not None):
+            if poller:
+                poller.window_claimed.clear()
+                if poller.window_seen.is_set():
+                    # Ask the still-polling page to identify a replacement HWND.
+                    poller.window_seen.clear()
+                    missing = 1
+            if missing >= 8:
                 diagnostics.record("window_close")
                 break
-        elif (child and child.poll() is not None) or time.monotonic() > deadline:
+        elif poller and poller.window_seen.is_set():
+            poller.window_seen.clear()
+            deadline = time.monotonic() + 10
+        elif time.monotonic() > deadline:
             diagnostics.record("window_timeout")
             break
         time.sleep(0.35)

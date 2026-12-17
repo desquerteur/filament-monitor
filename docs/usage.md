@@ -230,6 +230,8 @@ In the installed Windows app, look under updates for the installed version. Sele
 
 Turn off **Update notifications** / **Update-Hinweise** to stop background checks. You can still update with the button. See [app updates](installer.md#app-updates) for older versions, verification and recovery.
 
+**Diagnostics.** In Settings, select **Open in Notepad** under **Diagnostics log**. The offline message and Settings both provide **Copy log path**. Paste the path into **Win + R** and press **Enter**. [Reading the log](diagnostics.md)
+
 ## Clearing history and battery logging
 
 **PC only.** In the installed desktop app, open **Settings** and choose **USB-Verlauf auf dem PC löschen …**.

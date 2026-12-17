@@ -7,6 +7,7 @@
   <title>Temperatursensor</title><link rel="icon" href="/thermometer-red.ico">
   <link rel="stylesheet" href="/styles.css">
   <script src="/language.js" defer></script>
+  <script src="/diagnostics.js" defer></script>
   <script src="/app.js" defer></script>
 </head>
 <body>
@@ -31,10 +32,18 @@
         <p id="shortcut">Bleibt diese Meldung stehen, öffne „Temperatursensor“ erneut über die Windows-Verknüpfung.</p>
       </div>
       <button id="reconnect" type="button" aria-describedby="reconnect-hint">Jetzt verbinden</button>
+      <div class="log-tools" hidden>
+        <div>
+          <code tabindex="-1"></code>
+          <p>Win+R drücken, Pfad einfügen und mit Enter öffnen.</p>
+        </div>
+        <button class="log-copy" type="button">Protokollpfad kopieren</button>
+        <p role="status"></p>
+      </div>
     </aside>
     <aside class="notice" id="installed" hidden>
       <div role="status"><strong id="installed-title"></strong>
-        <p>Updates starten jetzt nur auf Klick. Über das Zahnrad öffnest du die neuen Einstellungen.</p>
+        <p>Der lokale Server bleibt bei der Fensterübergabe in Chrome und Edge aktiv. Das Diagnoseprotokoll findest du in den Einstellungen.</p>
       </div>
       <button id="dismiss" type="button">Schließen</button>
     </aside>
@@ -226,6 +235,18 @@
           <label><input id="notifications" type="checkbox" role="switch" aria-describedby="notification-hint"> Update-Hinweise</label>
           <p id="notification-hint">Im Hintergrund nur die Versionsnummer prüfen. Kein automatischer Download.</p>
           <p id="notification-error" role="alert"></p>
+        </div>
+      </section>
+      <section id="diagnostics" hidden>
+        <h3>Diagnoseprotokoll</h3>
+        <div class="log-tools">
+          <div>
+            <code tabindex="-1"></code>
+            <p>Win+R drücken, Pfad einfügen und mit Enter öffnen.</p>
+          </div>
+          <button class="log-copy" type="button">Protokollpfad kopieren</button>
+          <button id="log-open" type="button" hidden>Im Editor öffnen</button>
+          <p role="status"></p>
         </div>
       </section>
       <section id="offsets">

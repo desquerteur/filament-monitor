@@ -4,6 +4,18 @@
 
 FreeTec Monitor became Temperatursensor in 1.0.5. Versions 1.0.2–1.0.4 and 1.0.10 were internal builds, not public releases.
 
+## 1.0.13 · Reliable startup in Chrome and Edge · 2026-12-17
+
+The dashboard stays connected when a browser process is already running with the app’s profile.
+
+### Fixed
+
+- When Chrome or Edge handed the window to another process, the local server could stop even though the window was still open. Opening the shortcut again could repeat the failure. The app now tracks its own window independently of the original browser process.
+
+### Added
+
+- Open the [diagnostics log](docs/diagnostics.md) from **Settings**. If the server is offline, select **Copy log path** in the message, press **Win + R**, paste the path and press **Enter**. No log is uploaded.
+
 ## 1.0.12 · CSV import, German Excel export and chart navigation · 2026-12-17
 
 Preview a file before saving it and see the imported readings directly on the chart.

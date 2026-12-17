@@ -79,12 +79,55 @@ class LaunchTests(unittest.TestCase):
             self.assertTrue(desktop.present(ctypes.c_void_p(42)))
         self.assertEqual(user.SetWindowPos.call_args.args[2:6], (8, 8, 984, 584))
 
+    def test_delegated_browser_ignores_child_exit_and_waits_for_matching_heartbeat(self):
+        poller = desktop.Poller()
+        child, user = Mock(), Mock()
+        child.poll.return_value = 0
+        user.IsWindow.return_value = 0
+        handle = ctypes.c_void_p(42)
+        calls = []
+
+        def discover(launch=None):
+            calls.append(launch)
+            if len(calls) in (3, 14):
+                return handle
+            if len(calls) in (2, 8, 12):
+                poller.window_seen.set()
+            return None
+
+        with patch.object(desktop.ctypes.windll, "user32", user), \
+                patch.object(desktop, "app_window", side_effect=discover), \
+                patch.object(desktop, "window_icons", return_value=[]), \
+                patch.object(desktop, "present", return_value=True), \
+                patch.object(desktop, "taskbar_identity"), patch.object(desktop.time, "sleep"), \
+                patch.object(desktop.Path, "is_file", return_value=True), \
+                patch.object(desktop.subprocess, "Popen", return_value=child) as launch:
+            self.assertFalse(desktop.show_window(desktop.Path("unused"), self.event, poller=poller))
+        self.assertIn("--app=http://127.0.0.1:8766/#launch-" + poller.window_id, launch.call_args.args[0])
+        self.assertEqual(calls[:3], [None, poller.window_id, poller.window_id])
+        self.assertEqual(len(calls), 22)
+        child.terminate.assert_not_called()
+
+    def test_window_discovery_never_accepts_an_unmarked_plain_or_stale_title(self):
+        user = Mock()
+        user.GetPropW.return_value = 0
+        user.GetClassNameW.side_effect = lambda h, b, n: setattr(b, "value", "Chrome_WidgetWin_1")
+        user.EnumWindows.side_effect = lambda visit, data: visit(42, data)
+        with patch.object(desktop.ctypes.windll, "user32", user):
+            for title in ("Temperatursensor", "Temperatursensor [old]"):
+                user.GetWindowTextW.side_effect = lambda h, b, n: setattr(b, "value", title)
+                self.assertIsNone(desktop.app_window("current"))
+            title = "Temperatursensor [current] - Microsoft Edge"
+            self.assertEqual(desktop.app_window("current").value, 42)
+            self.assertIsNone(desktop.app_window())
+
     def test_browser_handoff_to_leftover_profile_cannot_exit_silently(self):
         child = Mock()
         child.poll.return_value = 0
         with patch.object(desktop, "app_window", return_value=None), \
                 patch.object(desktop.subprocess, "Popen", return_value=child), \
                 patch.object(desktop.Path, "is_file", return_value=True), \
+                patch.object(desktop.time, "monotonic", side_effect=[1, 200]), \
                 patch.object(desktop, "window_icons", return_value=[]):
             with self.assertRaisesRegex(RuntimeError, "Could not find the app window"):
                 desktop.show_window(desktop.Path("unused"), self.event)

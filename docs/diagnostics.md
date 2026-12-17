@@ -4,11 +4,21 @@ If the dashboard loses contact with the local server, note the time and what
 happened just before it (for example, waking the PC or opening the app again).
 The log is a local text file, so you can read it even when the server is down.
 
-1. Press **Win + R**, enter `%LOCALAPPDATA%\FilamentMonitor` and press **Enter**.
-2. Open `diagnostics.log` in Notepad. Times ending in `Z` are UTC, not local
-   time. If the incident predates the first line, check `diagnostics.log.1`.
-3. If you request support, share only the relevant lines and the app version.
-   Do not send the whole folder: it also holds the measurement archive.
+- **In the app:** open **Settings → Diagnostics log → Open in Notepad**.
+- **If the server is offline:** select **Copy log path** in the error message,
+  press **Win + R**, paste and press **Enter**. If clipboard access is blocked,
+  press **Ctrl + C** while the path is selected.
+- **If no window opens:** press **Win + R** and enter
+  `%LOCALAPPDATA%\FilamentMonitor\diagnostics.log`.
+
+Times ending in `Z` are UTC. For earlier events, check `diagnostics.log.1`.
+If you request support, share only the relevant lines and the app version.
+Do not send the whole folder: it also holds the measurement archive.
+
+A `window_delegated` event followed by `window_open` indicates that the
+original browser process exited but the app found the window. This is normal.
+In older versions, `window_timeout` followed by `server_stop` can indicate
+a missed window rather than a crash.
 
 Each line contains a timestamp and an event code. Errors can add a standard
 exception type and the last recognized application module and line number.

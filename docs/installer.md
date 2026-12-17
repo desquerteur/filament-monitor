@@ -10,7 +10,7 @@ checks. The target is Windows 10/11 x64 with Chrome or Edge already installed.
 There is no system Python, Git, driver installer or network requirement for setup.
 
 1. Close the monitor and stop any separate command-line collector.
-2. Run `Temperatursensor-1.0.12-x64-Setup.exe` as the current user. Setup places
+2. Run `Temperatursensor-1.0.13-x64-Setup.exe` as the current user. Setup places
    the program in `%LOCALAPPDATA%\Programs\FreeTec Monitor`.
 3. Open **Temperatursensor** from the Start menu or desktop. The app uses
    a separate browser profile and a local dashboard on port 8766. Opening
@@ -22,7 +22,7 @@ There is no system Python, Git, driver installer or network requirement for setu
 For silent installation in PowerShell, from the download directory:
 
 ```powershell
-$file = '.\Temperatursensor-1.0.12-x64-Setup.exe'
+$file = '.\Temperatursensor-1.0.13-x64-Setup.exe'
 $expected = (Get-Content "$file.sha256" -Raw).Split(' ')[0]
 if ((Get-FileHash $file -Algorithm SHA256).Hash -ne $expected) { throw 'Checksum mismatch.' }
 $p = Start-Process $file -ArgumentList '/S' -Wait -PassThru
@@ -49,6 +49,10 @@ still wait for a network connection independently of the USB reader.
 
 A lost connection to the local dashboard is not an internet outage or a USB
 disconnect. Reconnect from the window or open the Windows shortcut again.
+When Chrome or Edge delegates startup to another browser process, the app
+looks for a random launch label on its own window, then tracks the marked
+Windows handle. Only status requests from that launch extend discovery.
+An ordinary dashboard tab or LAN status check cannot keep the app running.
 The launcher remains with the desktop session to restart an unexpectedly
 terminated backend once. It does not run at login or survive a normal close.
 If another app holds port 8766, close that app before trying again. See

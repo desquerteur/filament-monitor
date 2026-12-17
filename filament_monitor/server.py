@@ -3,6 +3,8 @@ import csv
 import io
 import json
 import mimetypes
+import os
+import subprocess
 import secrets
 import threading
 import socket
@@ -127,7 +129,14 @@ def make_server(store: Store, *, host="127.0.0.1", port=8766, web_root=None, col
             kind = validate_kind(params.get("kind", ["live"])[0])
             limit = validate_limit(int(params.get("limit", ["500"])[0]))
             if path == "/api/status":
+                claim = {}
+                identity = getattr(collection, "window_id", None)
+                if (identity and not self.headers.get("X-FreeTec-Bridge")
+                        and self.headers.get_all("X-FreeTec-Window") == [identity]):
+                    collection.window_seen.set()
+                    claim["window_claimed"] = collection.window_claimed.is_set()
                 self.json(200, {
+                    **claim,
                     "device": {"identity": "unknown", "connected": False,
                                "label_model": "FreeTec NC7004-675",
                                "acquisition_verified": False},
@@ -227,12 +236,13 @@ def make_server(store: Store, *, host="127.0.0.1", port=8766, web_root=None, col
 
         def do_POST(self):
             nonlocal token
+            open_log = self.path == "/api/diagnostics/open" and updates is not None
             retry = self.path == "/api/retry-usb" and callable(getattr(collection, "retry", None))
             setting = updates is not None and self.path in ("/api/updates/on", "/api/updates/off")
             install = updates is not None and self.path == "/api/updates/install"
             importing = self.path in ("/api/csv/preview", "/api/csv/import")
             if (self.command != "POST" or not token or self.headers.get("X-FreeTec-Bridge")
-                    or not (retry or setting or install or importing or self.path == "/api/clear-usb")):
+                    or not (open_log or retry or setting or install or importing or self.path == "/api/clear-usb")):
                 self.json(405, {"error": "read-only API"})
                 return
             host = self.headers.get("Host")
@@ -259,6 +269,8 @@ def make_server(store: Store, *, host="127.0.0.1", port=8766, web_root=None, col
                     raise ValueError
                 data = self.rfile.read(size)
                 expected = {"action": "retry"} if retry else {"confirm": "CLEAR USB HISTORY"}
+                if open_log:
+                    expected = {"action": "open"}
                 if install:
                     expected = {"action": "install"}
                 if setting:
@@ -278,6 +290,19 @@ def make_server(store: Store, *, host="127.0.0.1", port=8766, web_root=None, col
                     return
                 if updates and updates.status["state"] == "installing":
                     self.json(409, {"error": "Installation in progress."})
+                    return
+                if open_log:
+                    # No path or command is supplied by the page. Never serve log bytes.
+                    try:
+                        log = store.path.parent / "diagnostics.log"
+                        if not log.is_file():
+                            raise FileNotFoundError
+                        subprocess.Popen([Path(os.environ["SystemRoot"]) / "System32" / "notepad.exe", log],
+                                         shell=False)
+                    except (OSError, KeyError):
+                        self.json(503, {"error": "Log unavailable."})
+                        return
+                    self.json(202, {"opened": True})
                     return
                 if install:
                     accepted = updates.request_install()

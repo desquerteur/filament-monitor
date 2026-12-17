@@ -25,7 +25,7 @@ Select the **gear** at the top right to open the **Settings** tab for language, 
 
 Setup installs for your account without adding a service or a startup entry. The app reads at launch, every 60 seconds after a successful read and on detected USB changes. A successful read does not necessarily mean a new measurement.
 
-**Local server unavailable?** The dashboard keeps the last chart and retries automatically. If it stays offline, open the Temperatursensor shortcut again. [Recovery and local diagnostics](docs/diagnostics.md)
+**Local server unavailable?** The dashboard keeps the last chart and retries automatically. If it stays offline, open the Temperatursensor shortcut again. The offline message lets you copy the log path even without a connection. [Recovery and local diagnostics](docs/diagnostics.md)
 
 **CSV files:** Use **Import CSV** in the Windows app to preview a USB export, an original FreeTec table or a normalized archive. Confirm once to see the imported series on the chart. Switch back to **USB** without changing the logger. Use **Excel (DE)** for German Excel or **CSV** for the standard format. [Formats and duplicate handling](docs/usage.md#import-csv-in-the-windows-app)
 

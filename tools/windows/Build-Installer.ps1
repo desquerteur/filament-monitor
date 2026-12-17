@@ -44,7 +44,7 @@ try {
     foreach ($module in $modules) {
         Copy-Item "$root\filament_monitor\$module.py" "$stage\filament_monitor"
     }
-    foreach ($asset in 'app.js','language.js','index.html','styles.css','logo.svg','thermometer-red.ico') {
+    foreach ($asset in 'app.js','diagnostics.js','language.js','index.html','styles.css','logo.svg','thermometer-red.ico') {
         Copy-Item "$root\web\$asset" "$stage\web"
     }
     # Uninstall only files this installer supplies, never recursive user-data trees.

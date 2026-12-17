@@ -18,6 +18,9 @@ class Launcher {
         return true;
     }
 
+    // Keep the page identity across the one supervised backend restart.
+    static readonly string WindowId = Guid.NewGuid().ToString("N").Substring(0, 24);
+
     static string Start(bool recovery) {
         string root = AppDomain.CurrentDomain.BaseDirectory;
         string signal = @"Local\Temperatursensor.Ready." + Guid.NewGuid().ToString("N");
@@ -32,6 +35,7 @@ class Launcher {
                 WorkingDirectory = root, UseShellExecute = false
             };
             info.EnvironmentVariables["TEMPERATURSENSOR_READY"] = signal;
+            info.EnvironmentVariables["TEMPERATURSENSOR_WINDOW"] = WindowId;
             if (recovery) info.EnvironmentVariables["TEMPERATURSENSOR_RECOVERED"] = "1";
             using (var app = Process.Start(info)) {
                 AllowSetForegroundWindow(app.Id);
@@ -67,6 +71,6 @@ class Launcher {
             error = "Programmstart fehlgeschlagen. Bitte Temperatursensor neu installieren. Messdaten bleiben erhalten.\n" +
                     "Could not start Temperatursensor. Reinstall the app; your readings are kept.";
         }
-        if (error != null) MessageBox(IntPtr.Zero, error, "Temperatursensor", 0x50030);
+        if (error != null) MessageBox(IntPtr.Zero, error + "\n\n" + @"%LOCALAPPDATA%\FilamentMonitor\diagnostics.log", "Temperatursensor", 0x50030);
     }
 }

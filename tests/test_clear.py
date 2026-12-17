@@ -6,6 +6,7 @@ import threading
 import unittest
 from contextlib import closing
 from pathlib import Path
+from unittest.mock import patch
 
 from filament_monitor.desktop import Poller
 from filament_monitor.server import make_server
@@ -92,6 +93,28 @@ class ClearTests(unittest.TestCase):
                 headers = {"Origin": origin, "Content-Type": "application/json",
                            "X-FreeTec-Token": token}
                 self.assertNotIn("updates", request({"X-FreeTec-Bridge": "1"})[1])
+                identity = {"X-FreeTec-Window": poller.window_id}
+                for invalid in ({}, {"X-FreeTec-Window": "wrong"}, {**identity, "X-FreeTec-Bridge": "1"}):
+                    self.assertNotIn("window_claimed", request(invalid)[1])
+                    self.assertFalse(poller.window_seen.is_set())
+                self.assertFalse(request(identity)[1]["window_claimed"])
+                self.assertTrue(poller.window_seen.is_set())
+                poller.window_claimed.set()
+                self.assertTrue(request(identity)[1]["window_claimed"])
+                log = self.store.path.parent / "diagnostics.log"
+                action = json.dumps({"action": "open"})
+                endpoint = "/api/diagnostics/open"
+                with patch("filament_monitor.server.subprocess.Popen") as launch, \
+                        patch.dict("os.environ", {"SystemRoot": "Windows"}):
+                    self.assertEqual(request(headers, action, endpoint)[0], 503)
+                    log.write_text("test data")
+                    for key in ("Origin", "X-FreeTec-Token"):
+                        self.assertEqual(request({**headers, key: "wrong"}, action, endpoint)[0], 403)
+                    self.assertEqual(request({**headers, "X-FreeTec-Bridge": "1"}, action, endpoint)[0], 405)
+                    self.assertEqual(request(headers, '{"action":"open","path":"other"}', endpoint)[0], 400)
+                    launch.assert_not_called()
+                    self.assertEqual(request(headers, action, endpoint), (202, {"opened": True}))
+                    launch.assert_called_once_with([Path("Windows/System32/notepad.exe"), log], shell=False)
                 install = "/api/updates/install"
                 start = json.dumps({"action": "install"})
                 self.assertEqual(request({**headers, "X-FreeTec-Bridge": "1"}, start, install)[0], 405)

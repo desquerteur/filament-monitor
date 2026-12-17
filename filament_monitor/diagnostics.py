@@ -10,7 +10,7 @@ _EVENTS = {
     "app_start", "app_stop", "app_error", "activate_existing",
     "server_start", "server_stop", "server_error", "request_error",
     "window_open", "window_close", "window_error", "update_handoff",
-    "window_reused", "window_missing", "window_recovered", "window_timeout",
+    "window_reused", "window_delegated", "window_missing", "window_recovered", "window_timeout",
     "backend_recovered", "server_restarting", "update_cancelled",
     "poller_error", "process_error", "thread_error",
 }

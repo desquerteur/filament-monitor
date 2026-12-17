@@ -1,5 +1,14 @@
 'use strict';
 (() => {
+  // The fragment is private to this window. A delegated browser can have
+  // a different process ID; show its launch label only until Windows marks it.
+  let launch = /^#launch-([a-f0-9]{24})$/.exec(location.hash)?.[1];
+  try {
+    if (launch) {
+      sessionStorage.setItem('window-id', launch);
+      history.replaceState(null, '', location.pathname);
+    } else launch = sessionStorage.getItem('window-id');
+  } catch {}
   const $ = id => document.getElementById(id);
   const en = document.documentElement.lang === 'en';
   const locale = en ? 'en-GB' : 'de-DE';
@@ -64,9 +73,23 @@
     host.append(svg);
   }
   async function get(url, signal) {
-    const response = await fetch(url, { signal, cache: 'no-store', headers: { Accept: 'application/json' } });
+    const headers = { Accept: 'application/json' };
+    const identify = launch && url === '/api/status';
+    if (identify) headers['X-FreeTec-Window'] = launch;
+    const response = await fetch(url, { signal, cache: 'no-store', headers });
     if (!response.ok) throw new Error('API request failed');
-    return response.json();
+    const data = await response.json();
+    if (identify) {
+      const title = data.window_claimed === false ? 'Temperatursensor [' + launch + ']' : 'Temperatursensor';
+      if (document.title !== title) {
+        document.title = title;
+        if (data.window_claimed === false) {
+          // Remove the temporary title promptly, even before the next heartbeat.
+          setTimeout(() => get('/api/status', AbortSignal.timeout(2000)).catch(() => {}), 480);
+        }
+      }
+    }
+    return data;
   }
   function recordRows(records) {
     const rows = document.createDocumentFragment();
@@ -801,6 +824,7 @@
       observations = [];
       periodData = null;
       clearToken = null;
+      window.setDiagnosticsToken?.(null);
       $('clear-usb').disabled = true;
       renderUsbSnapshot(null);
       zooms.length = 0;
@@ -929,6 +953,7 @@
     if (!submitting && revision === updateRevision) showUpdates(updates);
     const node = $('collector'), button = $('refresh');
     clearToken = typeof clear_token === 'string' ? clear_token : null;
+    window.setDiagnosticsToken?.(desktopSession && updates && clearToken);
     $('csv-open').hidden = !clearToken || location.protocol !== 'http:';
     canRetry = !!(collection && clearToken);
     $('pending').hidden = awaiting_reset !== true;
@@ -962,6 +987,7 @@
     offline = value;
     if (offline) {
       clearToken = null;
+      window.setDiagnosticsToken?.(null);
       canRetry = false;
       if (dialog.open) dialog.close();
       $('csv-open').hidden = true;
@@ -970,7 +996,7 @@
       $('collector').dataset.state = 'waiting';
       setText('collector', tr('Verbindung unterbrochen', 'Disconnected'));
     }
-    if (!offline && document.activeElement === $('reconnect')) {
+    if (!offline && $('offline').contains(document.activeElement)) {
       $(settings.hidden ? 'settings-open' : 'settings-title').focus({preventScroll:true});
     }
     $('offline').hidden = !offline;

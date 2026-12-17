@@ -25,6 +25,7 @@ _CONTENT_TYPES = {
     "/logo.svg": "image/svg+xml",
     "/thermometer-red.ico": "image/x-icon",
     "/language.js": "text/javascript; charset=utf-8",
+    "/diagnostics.js": "text/javascript; charset=utf-8",
     "/app.js": "text/javascript; charset=utf-8",
     "/api/status": _JSON,
     "/api/usb-snapshot": _JSON,
