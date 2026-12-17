@@ -108,6 +108,22 @@ class LaunchTests(unittest.TestCase):
         self.assertEqual(len(calls), 22)
         child.terminate.assert_not_called()
 
+    def test_slow_browser_is_still_discovered_after_shortcut_watchdog(self):
+        handle, user = ctypes.c_void_p(42), Mock()
+        user.IsWindow.return_value = 0
+        with patch.object(desktop.ctypes.windll, "user32", user), \
+                patch.object(desktop, "app_window", side_effect=[None]*4 + [handle] + [None]*8), \
+                patch.object(desktop, "window_icons", return_value=[]), \
+                patch.object(desktop, "present", return_value=True), \
+                patch.object(desktop, "taskbar_identity"), patch.object(desktop.time, "sleep"), \
+                patch.object(desktop.time, "monotonic", side_effect=[0, 24, 31, 48]), \
+                patch.object(desktop.threading, "Thread") as thread, \
+                patch.object(desktop.Path, "is_file", return_value=True), \
+                patch.object(desktop.subprocess, "Popen"):
+            self.assertFalse(desktop.show_window(desktop.Path("unused"), self.event))
+            thread.return_value.start.assert_called_once()
+            user.SetPropW.assert_called_once_with(handle, desktop.WINDOW_MARK, 1)
+
     def test_window_discovery_never_accepts_an_unmarked_plain_or_stale_title(self):
         user = Mock()
         user.GetPropW.return_value = 0

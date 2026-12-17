@@ -275,7 +275,9 @@ def show_window(folder, activate, updates=None, poller=None):
         "--no-first-run", "--no-default-browser-check", "--disable-background-mode",
         "--disable-sync", "--disable-extensions", "--window-size=1160,820",
     ], env=env)
-    deadline = time.monotonic() + 25
+    started = time.monotonic()
+    deadline = started + 90
+    slow_notice = False
     icons = list(window_icons())
     branded = None
     opened = False
@@ -365,12 +367,22 @@ def show_window(folder, activate, updates=None, poller=None):
             if missing >= 8:
                 diagnostics.record("window_close")
                 break
-        elif poller and poller.window_seen.is_set():
-            poller.window_seen.clear()
-            deadline = time.monotonic() + 10
-        elif time.monotonic() > deadline:
-            diagnostics.record("window_timeout")
-            break
+        else:
+            now = time.monotonic()
+            if poller and poller.window_seen.is_set():
+                poller.window_seen.clear()
+                deadline = max(deadline, now + 10)
+            if now > deadline:
+                diagnostics.record("window_timeout")
+                break
+            if not slow_notice and now - started >= 24:
+                # A cold browser can outlast the shortcut watchdog. Keep looking
+                # even if the user dismisses the progress message.
+                slow_notice = True
+                diagnostics.record("window_slow")
+                threading.Thread(target=notice, daemon=True, args=(
+                    "Der Browser startet noch. Bitte kurz warten.\n"
+                    "The browser is still starting. Please wait.",)).start()
         time.sleep(0.35)
     if not opened:
         raise RuntimeError("Kein App-Fenster gefunden. Bitte andere Temperatursensor-Fenster schließen "

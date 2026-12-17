@@ -10,6 +10,7 @@ The dashboard stays connected when a browser process is already running with the
 
 ### Fixed
 
+- A slow browser launch no longer fails after 25 seconds. The app shows a progress message and continues looking for its window for up to 90 seconds without a response.
 - When Chrome or Edge handed the window to another process, the local server could stop even though the window was still open. Opening the shortcut again could repeat the failure. The app now tracks its own window independently of the original browser process.
 
 ### Added

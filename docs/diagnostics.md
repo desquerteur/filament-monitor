@@ -15,6 +15,7 @@ Times ending in `Z` are UTC. For earlier events, check `diagnostics.log.1`.
 If you request support, share only the relevant lines and the app version.
 Do not send the whole folder: it also holds the measurement archive.
 
+A `window_slow` event means the browser took at least 24 seconds to show its window.
 A `window_delegated` event followed by `window_open` indicates that the
 original browser process exited but the app found the window. This is normal.
 In older versions, `window_timeout` followed by `server_stop` can indicate
