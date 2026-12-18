@@ -10,7 +10,7 @@ checks. The target is Windows 10/11 x64 with Chrome or Edge already installed.
 There is no system Python, Git, driver installer or network requirement for setup.
 
 1. Close the monitor and stop any separate command-line collector.
-2. Run `Temperatursensor-1.0.13-x64-Setup.exe` as the current user. Setup places
+2. Run `Temperatursensor-1.0.14-x64-Setup.exe` as the current user. Setup places
    the program in `%LOCALAPPDATA%\Programs\FreeTec Monitor`.
 3. Open **Temperatursensor** from the Start menu or desktop. The app uses
    a separate browser profile and a local dashboard on port 8766. Opening
@@ -22,7 +22,7 @@ There is no system Python, Git, driver installer or network requirement for setu
 For silent installation in PowerShell, from the download directory:
 
 ```powershell
-$file = '.\Temperatursensor-1.0.13-x64-Setup.exe'
+$file = '.\Temperatursensor-1.0.14-x64-Setup.exe'
 $expected = (Get-Content "$file.sha256" -Raw).Split(' ')[0]
 if ((Get-FileHash $file -Algorithm SHA256).Hash -ne $expected) { throw 'Checksum mismatch.' }
 $p = Start-Process $file -ArgumentList '/S' -Wait -PassThru

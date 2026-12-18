@@ -158,13 +158,13 @@ a { color:var(--blue); text-underline-offset:3px; }
   .usb-table th { overflow-wrap:anywhere; }
 }
 
-#language { font:inherit; font-weight:600; background:var(--panel); color:var(--ink); min-height:44px;
+#poll, #language { font:inherit; font-weight:600; background:var(--panel); color:var(--ink); min-height:44px;
   padding:0 10px; border:1px solid var(--line); border-radius:6px; cursor:pointer; }
 #archive-views { display:flex; flex-wrap:wrap; gap:16px; }
 #archive-views button { font-size:14px; background:transparent; color:var(--blue); border:0; padding:0 2px; }
 #archive-views button:hover,#archive-views button[aria-pressed=true] { text-decoration:underline; text-underline-offset:5px; }
 #ranges button:disabled { opacity:1; }
-#language:focus-visible { outline:3px solid var(--blue); outline-offset:3px; }
+#poll:focus-visible, #language:focus-visible { outline:3px solid var(--blue); outline-offset:3px; }
 @media(min-width:981px) and (max-width:1120px) {
   .controls { gap:8px; justify-content:flex-end; }
   .controls div { max-width:280px; }

@@ -16,7 +16,9 @@ from .updates import installed
 
 
 class Poller:
-    def __init__(self):
+    def __init__(self, directory=None):
+        self.slow_marker = directory / "usb-five-minutes" if directory else None
+        self.poll_seconds = 300 if self.slow_marker and self.slow_marker.is_file() else 60
         # Only the launched page can extend the window-discovery grace period.
         label = os.environ.pop("TEMPERATURSENSOR_WINDOW", "")
         self.window_id = (label if len(label) == 24 and all(c in "0123456789abcdef" for c in label)
@@ -28,6 +30,16 @@ class Poller:
         self.gate = threading.Lock()
         self.paused = threading.Event()
         self.wake = threading.Event()
+
+    def set_poll_seconds(self, seconds):
+        # A local preference only. Never send a configuration report to USB.
+        if self.slow_marker is None or seconds not in (60, 300):
+            raise ValueError("Unsupported PC read interval")
+        if seconds == 300:
+            self.slow_marker.touch(exist_ok=True)
+        else:
+            self.slow_marker.unlink(missing_ok=True)
+        self.poll_seconds = seconds
 
     def retry(self):
         # A burst of clicks queues at most one attempt behind the current read.
@@ -49,8 +61,11 @@ class Poller:
 
     def wait_for_change(self, connected):
         previous = True if connected else self.present()
-        deadline = time.monotonic() + (60 if connected else 10)
+        started = time.monotonic()
+        deadline = started + 10
         while not self.stop.is_set():
+            if connected:
+                deadline = started + self.poll_seconds
             left = deadline - time.monotonic()
             if left <= 0 or self.wake.wait(min(3, left)):
                 return
@@ -433,7 +448,7 @@ def main():
             return
         path = default_db_path()
         store = Store(path)
-        poller = Poller()
+        poller = Poller(path.parent)
         updates = installed(path.parent)
         with collector_lock(), make_server(store, collection=poller, updates=updates) as server:
             worker = threading.Thread(target=poller.run, args=(store,))

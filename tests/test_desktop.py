@@ -15,6 +15,24 @@ from filament_monitor.storage import Store
 
 
 class DesktopTests(unittest.TestCase):
+    def test_pc_interval_persists_without_triggering_a_read(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            poller = Poller(root)
+            self.assertEqual(poller.poll_seconds, 60)
+            poller.set_poll_seconds(300)
+            self.assertEqual(Poller(root).poll_seconds, 300)
+            self.assertFalse(poller.wake.is_set())
+            with patch("filament_monitor.desktop.time.monotonic", side_effect=[0, 61, 299, 300]), \
+                    patch.object(poller.wake, "wait", return_value=False) as wait, \
+                    patch.object(poller, "present", return_value=True):
+                poller.wait_for_change(True)
+                self.assertEqual([c.args[0] for c in wait.call_args_list], [3, 1])
+            with self.assertRaises(ValueError):
+                poller.set_poll_seconds(1)
+            poller.set_poll_seconds(60)
+            self.assertEqual(Poller(root).poll_seconds, 60)
+
     def test_disconnect_then_recover_and_stop(self):
         poller = Poller()
         states = []

@@ -134,6 +134,7 @@
     const seconds = snapshot?.configuration?.interval_seconds;
     const valid = snapshot?.transport_verified && Number.isInteger(seconds) &&
       seconds >= 60 && seconds <= 14400 && seconds % 60 === 0;
+    $('poll-device').textContent = valid ? tr('Zuletzt gelesenes Messintervall: ', 'Last known logger interval: ') + seconds/60 + ' min' : '';
     $('capacity').hidden = !valid;
     if (!valid) return;
     // Addressable slots, not proven usable capacity or remaining space.
@@ -409,7 +410,7 @@
         add('text', {x:j ? right+8 : left-8, y:bottom-k*(bottom-top)/4+4,
           'text-anchor':j ? 'start' : 'end', class:cls}, format(base+k*step));
       }
-      const gap = i => !byPage && (periodData ? points[i].break_before : axis[i] === axis[i-1] || axis[i] - axis[i-1] > 180000);
+      const gap = i => !byPage && (periodData ? points[i].break_before : axis[i] === axis[i-1] || axis[i] - axis[i-1] > Math.max(180000, (points[i].interval_seconds || 0) * 1500));
       const path = xs.map((x,i) => (!i || gap(i) ? 'M' : 'L') + x + ',' + ys[i]).join(' ');
       add('path', {d:path, class:'series '+cls});
       xs.forEach((x,i) => {
@@ -949,13 +950,39 @@
   }
   $('notifications').onchange = event => changeUpdate(event.target.checked ? 'on' : 'off');
   $('update-now').onclick = $('update-install').onclick = () => changeUpdate('install');
-  function showCollector({collection, clear_token, awaiting_reset, updates}, revision) {
+  let savedPoll = 60, savingPoll = false;
+  $('poll').onchange = async () => {
+    const field = $('poll'), seconds = Number(field.value);
+    field.disabled = savingPoll = true;
+    $('poll-result').textContent = '';
+    try {
+      const response = await fetch('/api/poll/' + seconds, {
+        method:'POST', redirect:'error', signal:AbortSignal.timeout(5000),
+        headers:{'Content-Type':'application/json','X-FreeTec-Token':clearToken},
+        body:JSON.stringify({seconds})
+      });
+      if (!response.ok || (await response.json()).poll_seconds !== seconds) throw Error();
+      savedPoll = seconds;
+      $('poll-result').textContent = tr('Auf diesem PC gespeichert.', 'Saved on this PC.');
+    } catch {
+      field.value = String(savedPoll);
+      $('poll-result').textContent = tr('Speichern nicht bestätigt.', 'Save not confirmed.');
+    } finally {
+      field.disabled = savingPoll = false;
+    }
+  };
+  function showCollector({collection, clear_token, awaiting_reset, updates, poll_seconds}, revision) {
     if (!submitting && revision === updateRevision) showUpdates(updates);
     const node = $('collector'), button = $('refresh');
     clearToken = typeof clear_token === 'string' ? clear_token : null;
     window.setDiagnosticsToken?.(desktopSession && updates && clearToken);
     $('csv-open').hidden = !clearToken || location.protocol !== 'http:';
     canRetry = !!(collection && clearToken);
+    $('poll-settings').hidden = !canRetry || ![60,300].includes(poll_seconds);
+    if (!savingPoll && !$('poll-settings').hidden && savedPoll !== poll_seconds) {
+      savedPoll = poll_seconds;
+      $('poll').value = String(savedPoll);
+    }
     $('pending').hidden = awaiting_reset !== true;
     const active = ['checking','reading'].includes(collection?.state);
     button.textContent = !canRetry ? tr('Aktualisieren', 'Refresh') : active ? tr('Läuft …', 'Working…') :
@@ -976,9 +1003,10 @@
         : message.includes('save') || message.includes('previous native') ? tr('Lokale Daten nicht verfügbar · Neuer Versuch folgt', 'Local data unavailable · Retrying automatically')
         : tr('USB-Abfrage fehlgeschlagen · Neuer Versuch folgt', 'USB read failed · Retrying automatically');
     } else if (collection.state === 'captured' && Date.now() >= Date.parse(collection.observed_at)
-        && Date.now() - Date.parse(collection.observed_at) < 100000) {
+        && Date.now() - Date.parse(collection.observed_at) < (poll_seconds === 300 ? 340000 : 100000)) {
       node.dataset.state = 'ok';
-      node.textContent = tr('USB verbunden · Abfrage jede Minute', 'USB connected · Reading every minute');
+      node.textContent = poll_seconds === 300 ? tr('USB verbunden · Abfrage alle 5 Minuten', 'USB connected · Reading every 5 minutes')
+        : tr('USB verbunden · Abfrage jede Minute', 'USB connected · Reading every minute');
     } else node.textContent = tr('USB-Abfrage überfällig · Gespeicherter Verlauf', 'USB read overdue · Saved history');
   }
   let desktopSession, statusRequest = 0;

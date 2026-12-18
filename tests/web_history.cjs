@@ -41,7 +41,7 @@ with tempfile.TemporaryDirectory() as folder:
         store.add(timestamp=now.isoformat(), temperature_c=20, humidity_pct=50,
                   source='Fixture', kind='live')
     # Never start the poller or connect to a real logger.
-    poller = Poller()
+    poller = Poller(path.parent)
     poller.status = {'state':'waiting', 'message':'No unique matching FreeTec USB logger was available.'}
     port = 0
     while True:
@@ -94,6 +94,17 @@ async function check(browser, url, now, archived) {
     return;
   }
   if (!archived) {
+    await page.click('#settings-open');
+    await page.waitForSelector('#poll');
+    assert.equal(await page.inputValue('#poll'), '60');
+    for (const seconds of ['300','60']) {
+      const confirmed = page.waitForResponse(r => r.url().endsWith('/api/poll/' + seconds));
+      await page.selectOption('#poll', seconds);
+      assert.equal((await confirmed).status(), 200);
+      await page.waitForFunction(() => document.querySelector('#poll-result').textContent.includes('gespeichert'));
+      assert.equal((await (await page.request.get(url + '/api/status')).json()).poll_seconds, Number(seconds));
+    }
+    await page.click('#settings-close');
     const ticks = () => page.locator('#trend text.rh').allTextContents();
     assert.deepEqual(await ticks(), ['10,0','20,0','30,0','40,0','50,0']);
     assert.match(await page.textContent('#paired-temp'), /,./);

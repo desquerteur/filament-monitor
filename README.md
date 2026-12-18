@@ -23,7 +23,7 @@ Select the **gear** at the top right to open the **Settings** tab for language, 
 
 ## Windows app
 
-Setup installs for your account without adding a service or a startup entry. The app reads at launch, every 60 seconds after a successful read and on detected USB changes. A successful read does not necessarily mean a new measurement.
+Setup installs for your account without adding a service or a startup entry. The app reads at launch, one or five minutes after a successful read (**Settings → PC USB reads**, default one minute; does not change the logger) and on detected USB changes. A successful read does not necessarily mean a new measurement.
 
 **Local server unavailable?** The dashboard keeps the last chart and retries automatically. If it stays offline, open the Temperatursensor shortcut again. The offline message lets you copy the log path even without a connection. [Recovery and local diagnostics](docs/diagnostics.md)
 

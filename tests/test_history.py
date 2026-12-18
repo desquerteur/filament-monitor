@@ -59,6 +59,17 @@ class HistoryTests(unittest.TestCase):
         self.assertEqual(sum(r['break_before'] for r in data['points']),2)
         json.dumps(data,allow_nan=False)
 
+    def test_five_minute_logger_connects_regular_readings_not_missing_slots(self):
+        with closing(self.store.connect()) as db, db:
+            db.executemany("INSERT INTO usb_plot VALUES(?,?,?,?,?,?,?,?,?)", (
+                ((self.start+t*1000)*1000, i, 256+4*i, 20, 45, 300,
+                 self.start*1000, (self.start+t*1000)*1000, 0)
+                for i, t in enumerate([0, 300, 610, 1210, 1210])))
+        data = window(self.store, self.start, self.start+DAY_MS)
+        self.assertEqual(data["gaps"], 1)
+        self.assertEqual([p["break_before"] for p in data["points"]],
+                         [True, False, False, True, True])
+
     def test_invalid_window(self):
         for start,end in [(-1,20),(10,9),(20,20),(0,368*DAY_MS),(0,10**35)]:
             with self.assertRaises(ValueError):

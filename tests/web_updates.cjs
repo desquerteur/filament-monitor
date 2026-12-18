@@ -11,7 +11,7 @@ module.exports = async function checkUpdates(browser, url, now) {
   let updates = {version:'1.0.10', enabled:true, state:'available', target:'1.0.11', installed:null, install_failed:false};
   const status = await (await page.request.get(url + '/api/status')).json();
   await page.route('**/api/status', route => route.fulfill({json:{
-    ...status, clear_token:'fixture', collection:{state:'captured', observed_at:new Date(now).toISOString()}, updates
+    ...status, poll_seconds:300, clear_token:'fixture', collection:{state:'captured', observed_at:new Date(now).toISOString()}, updates
   }}));
   // Vary both traces on the synthetic day, not the underlying readings database.
   await page.route('**/api/usb-window*', async route => {
@@ -62,6 +62,9 @@ module.exports = async function checkUpdates(browser, url, now) {
   assert.equal(await page.isVisible('#dashboard'), false);
   assert.equal(await page.textContent('#version'), 'Installed: 1.0.10');
   assert.equal(await page.isChecked('#notifications'), true);
+  assert.equal(await page.inputValue('#poll'), '300');
+  assert.equal(await page.locator('#poll option:checked').textContent(), 'Every 5 minutes');
+  assert.match(await page.textContent('#collector'), /every 5 minutes/);
   await shot('settings');
   for (const width of [320,390,600,781,901,1160]) await fit(width);
   await page.fill('#dt','1.3');

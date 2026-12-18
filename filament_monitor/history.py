@@ -132,8 +132,10 @@ def _summarize(rows, start, end):
     bucket = -1
     raw = []
     for row in rows:
-        t, _, _, temp, rh, _, _, _, estimated = row
-        if previous is not None and (t == previous or t-previous > 180_000_000):
+        t, _, _, temp, rh, seconds, _, _, estimated = row
+        # Allow PC read jitter on slower USB logs. CSV has no verified cadence.
+        tolerance = max(180_000_000, seconds * 1_500_000)
+        if previous is not None and (t == previous or t-previous > tolerance):
             segment += 1
             gaps += int(t != previous)
         previous = t

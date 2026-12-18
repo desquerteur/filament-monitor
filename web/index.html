@@ -43,7 +43,7 @@
     </aside>
     <aside class="notice" id="installed" hidden>
       <div role="status"><strong id="installed-title"></strong>
-        <p>Der lokale Server bleibt bei der Fensterübergabe in Chrome und Edge aktiv. Das Diagnoseprotokoll findest du in den Einstellungen.</p>
+        <p>In den Einstellungen kannst du die USB-Abfrage am PC auf 5 Minuten stellen. Das Messintervall des Loggers bleibt unverändert.</p>
       </div>
       <button id="dismiss" type="button">Schließen</button>
     </aside>
@@ -220,6 +220,18 @@
           </select>
           <span>Darstellung</span>
           <button type="button" id="theme" aria-pressed="false">Dunkel</button>
+        </div>
+      </section>
+      <section id="poll-settings" hidden>
+        <h3><label for="poll">USB-Abfrage am PC</label></h3>
+        <div>
+          <select id="poll" aria-describedby="poll-help">
+            <option value="60">Jede Minute</option>
+            <option value="300">Alle 5 Minuten</option>
+          </select>
+          <p id="poll-help">Beim Anschließen sucht der PC sofort nach neuen Werten. Wie oft der Logger selbst misst, bleibt unverändert.</p>
+          <p id="poll-device"></p>
+          <p id="poll-result" role="status"></p>
         </div>
       </section>
       <section id="updates" hidden>

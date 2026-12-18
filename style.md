@@ -78,6 +78,10 @@ The 14 px interval label belongs above the chart. The moving cursor time uses 14
 - Show a 13 px muted hint below time plots. No zoom buttons. Wheel and vertical touchpad gestures zoom around the inspected sample. Preserve horizontal gestures, browser zoom and scrolling at the limits. On a focused time plot, use + and − to zoom and 0 to reset. Reselecting the active period restores its full extent.
 - Use a native file import dialog, 34 rem maximum width, 16 px viewport gutters, 20 px padding, 14 px radius and the same backdrop as deletion. Focus Choose file first. Wrap filenames, explain the limits and show the offset selector only for FreeTec data. Preview period, destination, readings, duplicates and new count before saving. Use a plot-wash inset with 16 px padding and 8 px corners, a 16 px heading and 21 px tabular counts; stack counts at 480 px and actions at 420 px. Pair blue confirmation with panel-colored type and a neutral Cancel action. Announce progress politely; use warning ink for errors. Never offer to cancel a commit already in flight.
 
+## PC read interval (1.0.14)
+
+Use the existing Settings grid and language selector style (44 px minimum height, 3 px blue focus outline). Place the local USB read interval above Updates. Keep the hardware cadence separate in muted 14 px text and announce save results inline.
+
 ## Local diagnostics (1.0.13)
 
 - Keep Reconnect now primary. Below the offline message and action, separate log tools with a 1 px line and 12 px top padding. Repeat them in Settings under Diagnostics log, with Open in Notepad only for a connected local desktop.

@@ -29,6 +29,7 @@ def make_server(store: Store, *, host="127.0.0.1", port=8766, web_root=None, col
     upload = threading.Lock()
     preview = None
     closing = threading.Event()
+    polling = getattr(collection, "slow_marker", None) is not None
     session = secrets.token_hex(12) if collection else None
     token = secrets.token_urlsafe(32) if callable(getattr(collection, "clear", None)) else None
 
@@ -141,6 +142,7 @@ def make_server(store: Store, *, host="127.0.0.1", port=8766, web_root=None, col
                                "label_model": "FreeTec NC7004-675",
                                "acquisition_verified": False},
                     "collection": collection.status if collection else None,
+                    **({"poll_seconds": collection.poll_seconds} if polling else {}),
                     **({"desktop_session": session} if session and not self.headers.get("X-FreeTec-Bridge") else {}),
                     **({"updates": updates.status} if updates and not self.headers.get("X-FreeTec-Bridge") else {}),
                     "awaiting_reset": store.awaiting_reset(),
@@ -237,12 +239,13 @@ def make_server(store: Store, *, host="127.0.0.1", port=8766, web_root=None, col
         def do_POST(self):
             nonlocal token
             open_log = self.path == "/api/diagnostics/open" and updates is not None
+            cadence = polling and self.path in ("/api/poll/60", "/api/poll/300")
             retry = self.path == "/api/retry-usb" and callable(getattr(collection, "retry", None))
             setting = updates is not None and self.path in ("/api/updates/on", "/api/updates/off")
             install = updates is not None and self.path == "/api/updates/install"
             importing = self.path in ("/api/csv/preview", "/api/csv/import")
             if (self.command != "POST" or not token or self.headers.get("X-FreeTec-Bridge")
-                    or not (open_log or retry or setting or install or importing or self.path == "/api/clear-usb")):
+                    or not (cadence or open_log or retry or setting or install or importing or self.path == "/api/clear-usb")):
                 self.json(405, {"error": "read-only API"})
                 return
             host = self.headers.get("Host")
@@ -269,6 +272,8 @@ def make_server(store: Store, *, host="127.0.0.1", port=8766, web_root=None, col
                     raise ValueError
                 data = self.rfile.read(size)
                 expected = {"action": "retry"} if retry else {"confirm": "CLEAR USB HISTORY"}
+                if cadence:
+                    expected = {"seconds": int(self.path.rsplit("/", 1)[1])}
                 if open_log:
                     expected = {"action": "open"}
                 if install:
@@ -314,6 +319,13 @@ def make_server(store: Store, *, host="127.0.0.1", port=8766, web_root=None, col
                             self.json(409, updates.status)
                             return
                         self.json(200, updates.status)
+                    except OSError:
+                        self.json(500, {"error": "Could not save setting."})
+                    return
+                if cadence:
+                    try:
+                        collection.set_poll_seconds(expected["seconds"])
+                        self.json(200, {"poll_seconds": collection.poll_seconds})
                     except OSError:
                         self.json(500, {"error": "Could not save setting."})
                     return

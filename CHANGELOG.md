@@ -4,6 +4,19 @@
 
 FreeTec Monitor became Temperatursensor in 1.0.5. Versions 1.0.2–1.0.4 and 1.0.10 were internal builds, not public releases.
 
+## 1.0.14 · Five-minute PC reads · 2026-12-18
+
+Choose how often your computer reads the USB logger without changing the measurements stored on it.
+
+### Added
+
+- **Settings → PC USB reads** offers one minute (default) or five minutes. The app remembers your choice. Reconnecting and **Read now** still trigger a read without waiting for the timer.
+- The last known logger interval is listed separately. A logger recording every minute still records every minute, even on battery.
+
+### Fixed
+
+- A five-minute USB measurement interval no longer makes every point look like a gap. Longer interruptions still break the chart line.
+
 ## 1.0.13 · Reliable startup in Chrome and Edge · 2026-12-17
 
 The dashboard stays connected when a browser process is already running with the app’s profile.
