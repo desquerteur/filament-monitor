@@ -39,6 +39,8 @@ Opening the app starts one read-only collector and the loopback dashboard on 127
 
 ## Hardware and data
 
+[Printable box-wall cradle for the logger](hardware/mount/README.md) — measure your unit before printing. Fit has been checked in CAD only.
+
 The tested **FreeTec NC7004-675** identifies as USB HID **1941:8021 / REV 0100**. The original software and an independent reader agree on the [bounded read protocol](docs/usb-read-protocol.md). Verified reads required no reset, clock change, driver replacement or firmware flash. The app does not provision Wi-Fi, back up firmware or install firmware.
 
 - **History** uses the PC archive. Charts retain peaks from both channels; statistics cover the entire selected period.

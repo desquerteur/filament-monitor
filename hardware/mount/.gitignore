@@ -1,0 +1,6 @@
+out/*.stl
+out/*_with-logger.step
+out/render-*.png
+!out/render-sheet.png
+print/*.3mf
+profiles/
