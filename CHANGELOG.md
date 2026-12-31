@@ -4,6 +4,15 @@
 
 FreeTec Monitor became Temperatursensor in 1.0.5. Versions 1.0.2–1.0.4 and 1.0.10 were internal builds, not public releases.
 
+## 1.0.15 · Chart timing after a long disconnect · 2026-12-31
+
+A slightly late USB read no longer stacks a long run of consecutive measurements at the time you reconnected.
+
+### Fixed
+
+- For uninterrupted batches covering at least a day, the chart and CSV export can now use the earlier USB read to estimate times when the later read falls just outside the expected window. Points keep the recording interval set on the logger.
+- The app rebuilds the chart from saved USB snapshots. It leaves the original measurements and PC read times untouched. Gaps and inconsistent intervals still prevent this estimate.
+
 ## 1.0.14 · Five-minute PC reads · 2026-12-18
 
 Choose how often your computer reads the USB logger without changing the measurements stored on it.
