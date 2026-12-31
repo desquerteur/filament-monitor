@@ -36,7 +36,7 @@ def canonical_observed_at(value: str) -> str:
 
 
 def _estimate_batch(previous, additions, lower, upper, interval):
-    """Estimate a continuous batch only when both native reads fit its cadence."""
+    """Estimate a contiguous batch without rescaling its logger interval."""
     if len(additions) < 2 or not previous or previous[-1]["interval_seconds"] != interval:
         return
     address = previous[-1]["address"]
@@ -53,9 +53,15 @@ def _estimate_batch(previous, additions, lower, upper, interval):
     slack = elapsed - (len(additions) - 1) * step
     earliest = max(timedelta(0), slack - step)
     latest = min(step, slack)
-    if earliest >= latest:
+    if earliest < latest:
+        first = start + (earliest + latest) / 2
+    elif (len(additions) * step >= timedelta(days=1)
+          and step <= elapsed - len(additions) * step <= step + timedelta(minutes=1)):
+        # A slightly late read can invalidate the entire second window.
+        # Keep the earlier phase estimate; never stretch the series to fit.
+        first = start + step / 2
+    else:
         return
-    first = start + (earliest + latest) / 2
     for index, record in enumerate(additions):
         record["estimated_at"] = (first + index * step).isoformat(timespec="microseconds")
         record["estimate_basis"] = "device_interval"

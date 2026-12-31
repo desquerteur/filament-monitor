@@ -55,6 +55,25 @@ class UsbObservationTests(unittest.TestCase):
                             for r in rows))
         self.assertEqual(self.store.usb_observations(limit=1)["observations"], rows[-1:])
 
+    def test_late_read_tolerance_is_bounded_and_requires_continuity(self):
+        from filament_monitor.storage import _estimate_batch
+
+        def estimated(minutes, count=1440, gap=False):
+            prior = [{"address": 0, "interval_seconds": 60}]
+            batch = [{"address": 4*(i+1), "interval_seconds": 60} for i in range(count)]
+            if gap:
+                batch[-1]["address"] += 4
+            start = datetime.fromisoformat("2026-01-01T10:00:00+00:00")
+            _estimate_batch(prior, batch, start.isoformat(),
+                            (start + timedelta(minutes=minutes)).isoformat(), 60)
+            return sum("estimated_at" in row for row in batch)
+
+        self.assertEqual(estimated(1442), 1440)
+        self.assertEqual(estimated(1442.01), 0)
+        self.assertEqual(estimated(1440, count=1439), 0)
+        self.assertEqual(estimated(1439), 0)
+        self.assertEqual(estimated(1441, gap=True), 0)
+
     def test_partial_interval_constrains_estimate_to_both_capture_edges(self):
         rows = self.batch(2.5, 3)
         self.assertEqual(rows[0]["estimated_at"], "2026-12-09T23:57:15.000000+00:00")

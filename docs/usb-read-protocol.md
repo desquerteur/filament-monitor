@@ -138,8 +138,11 @@ logging, the first new slot must fall in both windows:
 - after A and no later than A + I;
 - after B − nI and no later than B − (n − 1)I.
 
-Use the midpoint of the intersection, then add I per subsequent slot. Reject
-an empty or zero-width intersection; never stretch the interval to fill a gap.
+Use the midpoint of a positive-width intersection, then add I per subsequent slot.
+For a late read only, when **nI >= 24 hours** and **I <= B - A - nI <= I + 60 seconds**,
+use A + I/2 as the first estimate instead. This bounded fallback assumes continuity
+from A, not timing confirmation from B. It keeps every address and interval check.
+Reject all other empty or zero-width intersections. Never stretch the interval.
 Compute before applying the response limit so pagination cannot move a point.
 Only the observation response receives estimate fields. PC capture timestamps,
 sensor timestamp nulls, original bytes and saved rows do not change.

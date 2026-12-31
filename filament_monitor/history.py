@@ -3,6 +3,7 @@ from contextlib import closing
 from datetime import datetime, timedelta, timezone
 
 DAY_MS = 86_400_000
+_PLOT_VERSION = "anchor-v2:"
 
 
 def micros(stamp):
@@ -34,10 +35,13 @@ def sync(db, additions):
     """Call inside the capture transaction. Rebuild once on upgrade or clock reversal."""
     head = db.execute("SELECT capture,digest,observed FROM usb_plot_head").fetchone()
     last = db.execute("SELECT id,sha256,observed_at FROM usb_snapshots ORDER BY id DESC LIMIT 1").fetchone()
+    # Version only the derived cache. Older builds also rebuild on a mismatch.
+    if last:
+        last = (last[0], _PLOT_VERSION + last[1], last[2])
     if head and last and tuple(head) == tuple(last):
         return
     latest = db.execute("SELECT id,observed_at FROM usb_snapshots ORDER BY observed_at DESC,id DESC LIMIT 2").fetchall()
-    if (head and last and last[0] == head[0]+1 and last[2] > head[2]
+    if (head and last and (head[1] or "").startswith(_PLOT_VERSION) and last[0] == head[0]+1 and last[2] > head[2]
             and len(latest) == 2 and latest[0][0] == last[0] and latest[1][0] == head[0]):
         # Include the preceding snapshot as context, but never emit its records twice.
         rows = db.execute("SELECT * FROM usb_snapshots WHERE id>=? ORDER BY id", (head[0],))
